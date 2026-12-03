@@ -55,9 +55,9 @@ Windows x64 NSIS 安装版检查 GitHub 正式版本。自 6.32 起，下载完�
 
 <!-- github-release:start -->
 
-**[v6.41](https://github.com/yuchen0x1/HongGuo-PC/releases/tag/v6.41)** · 2026-11-26
+**[v6.42](https://github.com/yuchen0x1/HongGuo-PC/releases/tag/v6.42)** · 2026-12-03
 
-本次更新修复官网分集目录改版后打开剧集失败的问题：当官网只返回 v1\_ 不透明分集标识时，应用会使用带 V5 签名的 App 目录请求恢复完整分集列表。既有播放线路、分集身份校验和下载流程保持不变。
+本次更新修复 2026-12-03 起部分剧集提示「官网当前入口未提供本集，App 播放接口返回空响应」的问题。红果 App 播放链路同时更换了客户端画像、签名字段与单集模型请求格式；本版按当前协议恢复完整分集列表与播放取源，并加入定时播放健康探针和依赖安全更新。
 
 [全部发行记录](https://github.com/yuchen0x1/HongGuo-PC/releases)
 
