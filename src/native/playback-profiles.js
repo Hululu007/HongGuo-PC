@@ -7,16 +7,16 @@ function freeze(value) {
 }
 
 const MODEL_PROFILE = freeze({
-  id: 'hongguo-app-74532-medusa312-v1', version: '2026-11-24.1', schema: 1,
-  evidence: { document: 'docs/release-6.28.md', date: '2026-11-24', scope: 'source-and-media' },
+  id: 'hongguo-app-74732-medusa369-v1', version: '2026-12-03.1', schema: 1,
+  evidence: { document: 'docs/playback-source-2026-12-03.md', date: '2026-12-03', scope: 'source-and-media' },
   app: {
-    aid: '8662', app_name: 'novelread', version_code: '74532', version_name: '7.4.5.32',
-    update_version_code: '74532', manifest_version_code: '74532', os: 'android', ssmix: 'a',
+    aid: '8662', app_name: 'novelread', version_code: '74732', version_name: '7.4.7.32',
+    update_version_code: '74732', manifest_version_code: '74732', os: 'android', ssmix: 'a',
     channel: 'update_64', device_platform: 'android', device_type: '25053RT47C', device_brand: 'Redmi',
     os_version: '16', os_api: '36', ac: 'wifi', language: 'zh', host_abi: 'arm64-v8a',
   },
-  userAgent: 'com.phoenix.read/74532 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)',
-  signature: { scheme: 'helios-medusa-v5', medusaField21: 312 },
+  userAgent: 'com.phoenix.read/74732 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)',
+  signature: { scheme: 'helios-medusa-v5', medusaField21: 369 },
   headers: { Accept: 'application/json', 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip' },
   routes: [
     { id: 'preload-primary', endpoint: 'https://reading.snssdk.com/novel/player/multi_video_model/preload/v1', method: 'POST', evidence: 'release-6.28' },
@@ -68,20 +68,22 @@ const UPSTREAM_PLAYBACK_PROFILE = freeze({
   },
 });
 
-// Single-video model route. The multi_video_model family answers HTTP 200 with an
-// empty body for later episodes, while this endpoint returns the plain media model
-// for the same episode ID. Verified 2026-11-26 against episodes 6/22/34/68/88 of a
-// public 88-episode series: code 0, five H.264/HEVC renditions, real MP4 bytes.
+// Single-video model route. The batch preload family can answer HTTP 200 with an
+// empty body for later episodes; this endpoint returns the plain media model for the
+// same episode ID. Upstream 0.16.30 (2026-12-03) verified the current App's flat gzip
+// payload (episode ID, device level 4, platform 1024, source 4) with the 74732
+// profile. Verified locally on 2026-12-03: code 0 and a real HEVC model.
 const VIDEO_MODEL_PROFILE = freeze({
-  id: 'hongguo-app-74532-video-model-v1', version: '2026-11-26.1', schema: 1,
-  evidence: { document: 'docs/release-6.28.md', date: '2026-11-26', scope: 'source-and-media' },
+  id: 'hongguo-app-74732-video-model-v1', version: '2026-12-03.1', schema: 1,
+  evidence: { document: 'docs/playback-source-2026-12-03.md', date: '2026-12-03', scope: 'source-and-media' },
   app: MODEL_PROFILE.app,
   userAgent: MODEL_PROFILE.userAgent,
   signature: MODEL_PROFILE.signature,
   headers: MODEL_PROFILE.headers,
   routes: [{ id: 'app-video-model', endpoint: 'https://reading.snssdk.com/novel/player/video_model/v1/',
     method: 'POST', kind: 'video-model' }],
-  body: { biz_param: { ...MODEL_PROFILE.body.biz_param, video_platform: 3 }, dr_scene: 'preload' },
+  body: { video_id_type: 0, device_level: 4, need_all_video_definition: true, need_mp4_align: false,
+    use_os_player: false, video_platform: 1024, source: 4, from_video_id: '' },
   timeout: MODEL_PROFILE.timeout,
   recovery: MODEL_PROFILE.recovery,
 });
@@ -149,9 +151,9 @@ const DEVICE_REGISTRATION = freeze({
 
 function compatibleProfile(value) {
   return value?.schema === 1 && value?.signature?.scheme === 'helios-medusa-v5'
-    && value.signature.medusaField21 === 312 && value?.app?.version_code === '74532'
-    && value.app.version_name === '7.4.5.32' && value.app.update_version_code === '74532'
-    && value.app.manifest_version_code === '74532' && value.userAgent === MODEL_PROFILE.userAgent
+    && value.signature.medusaField21 === 369 && value?.app?.version_code === '74732'
+    && value.app.version_name === '7.4.7.32' && value.app.update_version_code === '74732'
+    && value.app.manifest_version_code === '74732' && value.userAgent === MODEL_PROFILE.userAgent
     && value?.body?.dr_scene === 'preload' && value?.body?.biz_param?.device_level === 2
     && value?.headers && Object.keys(value.headers).length === Object.keys(MODEL_PROFILE.headers).length
     && Object.entries(MODEL_PROFILE.headers).every(([name, expected]) => value.headers[name] === expected)

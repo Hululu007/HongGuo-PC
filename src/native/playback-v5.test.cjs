@@ -33,7 +33,7 @@ test('the default signature remains identical to the explicit original bundled p
   const explicitSigned = sign({ ...options, profileId: MODEL_PROFILE.id });
   assert.equal(defaultSigned.url, explicitSigned.url);
   assert.deepEqual(defaultSigned.headers, explicitSigned.headers);
-  assert.equal(new URL(defaultSigned.url).searchParams.get('version_code'), '74532');
+  assert.equal(new URL(defaultSigned.url).searchParams.get('version_code'), '74732');
   assert.match(defaultSigned.headers['x-medusa'], /^[A-Za-z0-9+/]+={0,2}$/);
   assert.equal(defaultSigned.headers['x-ss-stub'], crypto.createHash('md5').update(body).digest('hex').toUpperCase());
 });

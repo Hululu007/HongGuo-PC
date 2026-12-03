@@ -5,9 +5,9 @@ const { MODEL_PROFILE, UPSTREAM_PLAYBACK_PROFILE, VIDEO_MODEL_PROFILE, DEVICE_RE
 const { inspectPlaybackAuthProbeResponse } = require('./app-source');
 
 test('the versioned request record keeps the jointly verified profile and signature settings together', () => {
-  assert.equal(MODEL_PROFILE.app.version_code, '74532');
-  assert.equal(MODEL_PROFILE.app.version_name, '7.4.5.32');
-  assert.equal(MODEL_PROFILE.signature.medusaField21, 312);
+  assert.equal(MODEL_PROFILE.app.version_code, '74732');
+  assert.equal(MODEL_PROFILE.app.version_name, '7.4.7.32');
+  assert.equal(MODEL_PROFILE.signature.medusaField21, 369);
   assert.equal(MODEL_PROFILE.body.dr_scene, 'preload');
   assert.equal(MODEL_PROFILE.body.biz_param.device_level, 2);
   assert.ok(MODEL_PROFILE.routes.every(route => new URL(route.endpoint).protocol === 'https:'));

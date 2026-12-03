@@ -91,8 +91,11 @@ test('the single-video route returns the requested episode with its full duratio
   assert.equal(request.method, 'POST');
   const body = JSON.parse(require('node:zlib').gunzipSync(request.data).toString('utf8'));
   assert.equal(body.video_id, vid);
-  assert.equal(body.content_type, 1);
-  assert.equal(body.dr_scene, 'preload');
+  assert.equal(body.video_id_type, 0);
+  assert.equal(body.device_level, 4);
+  assert.equal(body.video_platform, 1024);
+  assert.equal(body.source, 4);
+  assert.equal(body.dr_scene, undefined, 'the current App sends a flat payload, not the batch preload shape');
   assert.deepEqual(f.events.map(event => event.code), ['EMPTY_RESPONSE', 'EMPTY_RESPONSE', 'EMPTY_RESPONSE', '']);
 });
 

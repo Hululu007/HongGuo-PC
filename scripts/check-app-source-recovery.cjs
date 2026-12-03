@@ -264,7 +264,7 @@ function row(definition, width, height, suffix) {
   assert.equal(tabGet.url.searchParams.get('video_id_type'), '0');
   assert.equal(tabGet.url.searchParams.get('from_video_id'), '');
   assert.equal(tabGet.url.searchParams.get('video_platform'), '1024');
-  assert.equal(tabGet.url.searchParams.get('version_name'), '7.4.5.32');
+  assert.equal(tabGet.url.searchParams.get('version_name'), '7.4.7.32');
   assert.equal(tabGet.data ?? undefined, undefined, 'the video_tab request sends no POST body');
   assert.equal(tabGet.headers['x-ss-stub'], undefined, 'a no-body signature omits the POST digest header');
   assert.ok(tabGet.headers['x-medusa'], 'the video_tab GET still carries the player-family signature');

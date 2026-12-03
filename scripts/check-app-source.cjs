@@ -56,14 +56,14 @@ function fixture({ wrongVid = false, fallback = 'https://vod.snssdk.com/info', m
     if (config.method === 'POST') {
       const isV5 = config.url.includes('/novel/player/multi_video_model/preload/v1?');
       assert.ok(isV5 || config.url.includes('/novel/player/multi_video_model/v1/?'), 'unexpected playback endpoint');
-      assert.match(config.headers['User-Agent'], isV5 ? /^com\.phoenix\.read\/74532 / : /^com\.phoenix\.read\/71532 /);
+      assert.match(config.headers['User-Agent'], isV5 ? /^com\.phoenix\.read\/74732 / : /^com\.phoenix\.read\/71532 /);
       const query = new URL(config.url).searchParams;
       const timestamp = Number(config.headers['x-khronos']);
       assert.equal(query.get('ts'), isV5 ? null : String(timestamp));
       assert.equal(query.get('_rticket'), config.headers['x-ss-req-ticket']);
       if (isV5) {
-        assert.equal(query.get('version_code'), '74532', 'the current App profile replaces the rejected 7.4.3.32 request');
-        assert.equal(query.get('version_name'), '7.4.5.32');
+        assert.equal(query.get('version_code'), '74732', 'the current App profile replaces the rejected 7.4.3.32 request');
+        assert.equal(query.get('version_name'), '7.4.7.32');
         assert.equal(query.get('device_type'), '25053RT47C');
       }
       assert.ok(Buffer.isBuffer(config.data));

@@ -244,8 +244,8 @@ function upstreamPlaybackRequest(routeId, identity, videoId) {
         'User-Agent': profile.userAgent, ...profile.headers } };
 }
 
-// Single-video model request. The player family returns one plain model for one
-// episode ID; the body carries only biz_param, dr_scene, video_id and content_type.
+// Single-video model request. The current App sends one flat gzip payload for one
+// episode; the previous biz_param shape is rejected by this endpoint.
 function videoModelRequest(identity, vid) {
     if (typeof vid !== 'string' || !/^\d{1,30}$/.test(vid)
         || ![identity?.device_id, identity?.iid].every(value => typeof value === 'string' && /^\d{1,30}$/.test(value))
@@ -253,7 +253,7 @@ function videoModelRequest(identity, vid) {
         throw new TypeError('Invalid single-video model identity or episode');
     }
     const profile = VIDEO_MODEL_PROFILE;
-    const body = gzipSync(Buffer.from(JSON.stringify({ ...profile.body, video_id: vid, content_type: 1 })));
+    const body = gzipSync(Buffer.from(JSON.stringify({ video_id: vid, ...profile.body })));
     const signed = signPlaybackV5({ base: profile.routes[0].endpoint, profileId: profile.id,
         values: { ...profile.app, iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id },
         body, now: Date.now() });

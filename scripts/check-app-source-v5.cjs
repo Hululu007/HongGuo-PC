@@ -33,8 +33,8 @@ function load() {
     }
     assert.equal(config.method, 'POST', 'playback must use the V5 POST endpoint');
     assert.match(config.url, /\/novel\/player\/multi_video_model\/preload\/v1\?/);
-    assert.equal(new URL(config.url).searchParams.get('version_code'), '74532');
-    assert.equal(new URL(config.url).searchParams.get('version_name'), '7.4.5.32');
+    assert.equal(new URL(config.url).searchParams.get('version_code'), '74732');
+    assert.equal(new URL(config.url).searchParams.get('version_name'), '7.4.7.32');
     assert.equal(config.headers['Content-Encoding'], 'gzip');
     assert.equal(config.headers['x-helios'] && typeof config.headers['x-helios'], 'string');
     assert.equal(config.headers['x-medusa'] && typeof config.headers['x-medusa'], 'string');
