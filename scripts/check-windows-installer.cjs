@@ -9,10 +9,10 @@ const setupName = `hongguo-downloader-${releaseVersion}-win-x64-setup.exe`;
 const correspondingSourceName = 'FFmpeg-Corresponding-Source.tar.gz';
 const correspondingSourceAsset = 'ffmpeg-9.0.2-x264-b35605a-win-x64-corresponding-source.tar.gz';
 const previousRelease = {
-  version: '1.80.0',
-  url: 'https://github.com/jackotom/hongguo-drama/releases/download/v1.80/hongguo-downloader-1.80.0-win-x64-setup.exe',
-  // GitHub release asset 655494674, verified against the release API.
-  sha256: '37b2b54f68648eff6d4b29f221f90681e55a304aaf5a6720ebfc83d702c29b06',
+  version: '6.41.0',
+  url: 'https://github.com/yuchen0x1/HongGuo-PC/releases/download/v6.41/hongguo-downloader-6.41-win-x64-setup.exe',
+  // 6.41 release asset, verified against the public Release API and receipt.
+  sha256: '3f527c98e9044bae1751eec9edb7cf7ce8c2610f17e081f6ab3fbcd4e27d84b9',
 };
 
 function checkConfig() {
