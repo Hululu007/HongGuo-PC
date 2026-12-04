@@ -121,5 +121,25 @@ const selectDeclarations = new Map();
 selectRule.walkDecls(declaration => selectDeclarations.set(declaration.prop, declaration.value));
 assert.equal(selectDeclarations.get('background-repeat'), 'no-repeat', 'custom select arrow must not tile');
 assert.equal(selectDeclarations.get('background-size'), '12px 12px', 'custom select arrow size is explicit');
+// 6.45：任何 `.input-field` 规则都不能写 background 简写。带 var() 的简写在计算期展开时
+// 会把没写出来的 background-repeat/position/size 重置为初始值，聚焦时让 select 的箭头
+// 从「右侧单个 12px」变成平铺整格。基础规则和 :focus 规则同样受此约束。
+themeCss.walkRules(rule => {
+  const targetsInputField = rule.selector.split(',').some(part => {
+    const selector = part.trim();
+    return selector === '.input-field' || selector.endsWith(' .input-field') || selector.includes('.input-field:');
+  });
+  if (!targetsInputField) return;
+  rule.walkDecls(declaration => {
+    assert.notEqual(declaration.prop, 'background', `${rule.selector}: use background-color so the select arrow background is preserved`);
+  });
+});
+// 聚焦时只保留一层圈：.input-field 已有边框变色 + 3px 光晕，全局 3px outline 会形成「框套框」。
+const focusVisibleRule = themeCss.nodes.find(node => node.type === 'rule' && node.selector === '.input-field:focus-visible');
+assert(focusVisibleRule, '.input-field:focus-visible is declared explicitly');
+const focusVisibleDeclarations = new Map();
+focusVisibleRule.walkDecls(declaration => focusVisibleDeclarations.set(declaration.prop, declaration.value));
+assert.equal(focusVisibleDeclarations.get('outline'), 'none', 'focused input keeps a single focus ring');
 console.log('PASS theme CSS: Cyber input surfaces and focus styles are dark-theme only');
 console.log('PASS select CSS: theme background rules preserve one non-repeating arrow');
+console.log('PASS input CSS: no background shorthand and a single focus ring');

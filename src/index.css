@@ -271,9 +271,12 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
 .btn-danger-solid:hover:not(:disabled) { background: var(--danger-hover); border-color: var(--danger-hover); }
 .btn svg { flex-shrink: 0; }
 
+/* 只写 background-color：带 var() 的 background 简写会在计算期把
+   background-repeat/position/size 重置为初始值，聚焦时会让 select 的
+   下拉箭头从「右侧单个 12px」变成铺满整格。 */
 .input-field {
   flex: 1; min-width: 0; width: 100%; height: 40px; padding: 9px 12px;
-  border: 1px solid var(--control-border); border-radius: 8px; background: var(--bg-input);
+  border: 1px solid var(--control-border); border-radius: 8px; background-color: var(--bg-input);
   color: var(--text-primary); outline: none; font-size: var(--fs-base);
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -1028,7 +1031,7 @@ h2,
 }
 .input-field {
   border-radius: var(--radius-sm);
-  background: var(--bg-input);
+  background-color: var(--bg-input);
   border-color: var(--control-border);
   box-shadow: none;
   backdrop-filter: none;
@@ -1036,9 +1039,12 @@ h2,
 }
 .input-field:focus {
   border-color: var(--accent);
-  background: var(--bg-input);
+  background-color: var(--bg-input);
   box-shadow: 0 0 0 3px var(--focus-soft);
 }
+/* 聚焦只保留一层圈：这里的边框变色 + 3px 光晕已经是完整指示，
+   再叠加全局 input/select 的 3px outline 会变成「红框套红框」。 */
+.input-field:focus-visible { outline: none; }
 
 .browse-drawer,
 .proxy-modal,
