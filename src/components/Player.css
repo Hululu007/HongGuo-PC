@@ -808,8 +808,16 @@
 .player-management { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; padding-top: 18px; }
 .player-management h3 { font-weight: 650; letter-spacing: 0; }
 
-/* 倍速提示浮层 */
-.player-rate-notice { border-radius: 10px; backdrop-filter: blur(8px); }
+/* 倍速提示浮层：叠在视频帧之上，底色必须固定为深色才能对任意画面可读；
+   不再由后段用 !important 覆盖成青色霓虹（此前浅色主题下同样是青色硬编码）。 */
+.player-rate-notice {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, .45);
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
 
 /* 竖屏小屏下的 chip 也保持系统圆角 */
 .layout-portrait .ep-chip { border-radius: 8px; }
@@ -824,15 +832,6 @@
   border-color: rgba(36, 223, 255, .25);
   box-shadow: 0 18px 54px rgba(0, 0, 0, .85), 0 0 32px rgba(36, 223, 255, .15), inset 0 1px 0 rgba(36, 223, 255, .2);
 }
-.player-rate-notice {
-  background: rgba(13, 16, 23, .85) !important;
-  border: 1px solid rgba(36, 223, 255, .35);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, .6), 0 0 14px rgba(36, 223, 255, .25);
-  color: #24dfff !important;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
 /* RED CINEMA: keep the picture dominant and the surrounding chrome quiet. */
 .player-stage {
   border: 1px solid var(--border);

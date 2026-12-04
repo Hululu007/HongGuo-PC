@@ -537,7 +537,8 @@
   border-color: var(--accent);
   color: var(--accent-text);
   background: var(--accent-soft);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 120, 120, 255), 0.18);
+  /* 用语义焦点光环 token；此前引用未定义的 --accent-rgb，会落到蓝紫色 fallback，与红色品牌冲突。 */
+  box-shadow: 0 0 0 3px var(--focus-soft);
 }
 
 /* 锚点目标被标题栏/导航条遮挡时留出滚动间距 */

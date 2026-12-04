@@ -42,6 +42,13 @@
   --glow-primary: 0 0 0 1px #c52e4533, 0 4px 18px #c52e4520;
   /* --- 玻璃拟态 --- */
   --glass-bg: #ffffffd9; --glass-border: #ffffff99; --glass-blur: 14px;
+  /* 玻璃质感层（浅色）：半透明面 + 上缘高光 + 柔光阴影 + 背景饱和度补偿 */
+  --glass-surface: #ffffffa6; --glass-surface-strong: #ffffffd9; --glass-surface-weak: #ffffff7a;
+  --glass-edge: #ffffffd9; --glass-edge-line: #10131c12; --glass-blur-lg: 22px; --glass-blur-sm: 10px;
+  --glass-saturate: 180%;
+  --glass-shadow: 0 1px 0 #ffffffd9 inset, 0 10px 30px #10131c1a;
+  --glass-shadow-lg: 0 1px 0 #ffffffd9 inset, 0 24px 64px #10131c2e;
+  --glass-glow: 0 0 0 1px #ffffffb3, 0 6px 22px #10131c1f;
   /* --- 动效 --- */
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --ease-in-out: cubic-bezier(.6, 0, .2, 1);
@@ -79,6 +86,13 @@
   --shadow-card-hover: 0 2px 8px #00000050, 0 16px 38px #0000005b, 0 0 0 1px #e0445928;
   --glow-primary: 0 0 0 1px #e0445938, 0 4px 20px #e0445928;
   --glass-bg: #10141ed9; --glass-border: #ffffff12; --glass-blur: 12px;
+  /* 玻璃质感层（深色）：更深的半透明面 + 细亮边，保留霓虹环境光可透出 */
+  --glass-surface: #10141eb3; --glass-surface-strong: #10141ee0; --glass-surface-weak: #10141e8c;
+  --glass-edge: #ffffff1f; --glass-edge-line: #ffffff12; --glass-blur-lg: 22px; --glass-blur-sm: 10px;
+  --glass-saturate: 160%;
+  --glass-shadow: 0 1px 0 #ffffff14 inset, 0 10px 32px #00000059;
+  --glass-shadow-lg: 0 1px 0 #ffffff14 inset, 0 26px 68px #00000080;
+  --glass-glow: 0 0 0 1px #ffffff1a, 0 8px 26px #00000066;
 }
 
 /* ============ 基础 ============ */
@@ -130,7 +144,7 @@ input::placeholder { color: var(--text-tertiary); }
   transition: width var(--dur-slow) var(--ease-out), background var(--dur) var(--ease-out);
 }
 :root[data-theme="dark"] .sidebar {
-  background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+  background: var(--glass-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-right: 1px solid var(--glass-border);
   box-shadow: 1px 0 0 #24dfff0a;
 }
@@ -197,7 +211,7 @@ input::placeholder { color: var(--text-tertiary); }
   border-bottom: 1px solid var(--border);
 }
 :root[data-theme="dark"] .window-toolbar {
-  background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+  background: var(--glass-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--glass-border);
 }
 .toolbar-location { font-weight: 500; font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; }
@@ -315,7 +329,7 @@ select.input-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px va
   position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%);
   z-index: 1400; padding: 11px 18px; color: var(--toast-neutral-text); font-size: var(--fs-base);
   background: var(--toast-neutral-bg); border: 1px solid var(--toast-neutral-border); border-radius: 10px;
-  backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow-lg);
   max-width: min(420px, calc(100vw - 36px)); line-height: 1.6;
   animation: rise-in var(--dur) var(--ease-out);
@@ -409,13 +423,8 @@ select.input-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px va
 :root:not([data-theme="dark"]) .cyber-backdrop-glow { opacity: .3; }
 @keyframes glow-drift-a { from { transform: translate(0, 0) scale(1); } to { transform: translate(70px, 46px) scale(1.08); } }
 @keyframes glow-drift-b { from { transform: translate(0, 0) scale(1); } to { transform: translate(-64px, 52px) scale(1.06); } }
-/* 微粒：transform/opacity 合成器动画，数量有上限 */
-.cyber-backdrop-dust span {
-  position: absolute; width: 3px; height: 3px; border-radius: 50%;
-  background: #8995aa; opacity: 0; animation: dust-float linear infinite;
-}
-.cyber-backdrop-dust span:nth-child(3n) { background: #24dfff; }
-.cyber-backdrop-dust span:nth-child(4n) { background: #ff304f; }
+/* 漂浮微粒已从 Backdrop.jsx 移除（此前被 display:none 关闭，属死 DOM）；
+   dust-float 关键帧仍被 splash.css 的启动粒子复用，故保留。 */
 @keyframes dust-float {
   0% { transform: translate3d(0, 12vh, 0) scale(.8); opacity: 0; }
   12% { opacity: var(--dust-opacity, .35); }
@@ -424,8 +433,7 @@ select.input-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px va
 }
 /* 环境光随窗口可辨即可；低性能/减少动效时全部静止 */
 @media (prefers-reduced-motion: reduce) {
-  .cyber-backdrop-glow, .cyber-backdrop-dust span { animation: none !important; }
-  .cyber-backdrop-dust span { opacity: .12; }
+  .cyber-backdrop-glow { animation: none !important; }
 }
 
 /* ============ 启动画面：见 components/splash.css ============ */
@@ -1109,3 +1117,165 @@ h2,
   }
 }
 
+
+/* ============================================================
+   GLASS 浮层与卡片
+   弹层、抽屉、命令面板、浮层菜单与内容卡片统一为玻璃面。
+   按钮保持实色以确保可读性；玻璃只用于承载内容的容器表面。
+   ============================================================ */
+.browse-drawer,
+.proxy-modal,
+.player-confirm,
+.command-palette,
+:root[data-theme="dark"] .browse-drawer,
+:root[data-theme="dark"] .proxy-modal,
+:root[data-theme="dark"] .player-confirm,
+:root[data-theme="dark"] .command-palette {
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow-lg);
+  backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+}
+
+.toolbar-more-menu,
+#toolbar-page-menu,
+:root[data-theme="dark"] .toolbar-more-menu,
+:root[data-theme="dark"] #toolbar-page-menu {
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow-lg);
+  backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+}
+
+/* 内容卡片：半透明面 + 上缘高光，hover 时提高不透明度 */
+.hongguo-card,
+.account-card,
+.settings-card {
+  background: var(--glass-surface);
+  border-color: var(--glass-edge-line);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+}
+:root[data-theme="dark"] .hongguo-card,
+:root[data-theme="dark"] .account-card,
+:root[data-theme="dark"] .settings-card {
+  background: var(--glass-surface);
+  border-color: var(--glass-edge-line);
+  box-shadow: var(--glass-shadow);
+}
+
+/* 顶栏搜索触发器与分集芯片：轻玻璃 */
+.toolbar-search,
+:root:not([data-theme="dark"]) .toolbar-search {
+  background: var(--glass-surface-weak);
+  border-color: var(--glass-edge-line);
+  backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.ep-chip,
+:root:not([data-theme="dark"]) .ep-chip {
+  background: var(--glass-surface-weak);
+  border-color: var(--glass-edge-line);
+  backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.ep-chip:hover:not(:disabled) {
+  background: var(--glass-surface);
+  border-color: var(--accent-border);
+}
+
+/* 更新日志条目：轻玻璃 */
+.release-note {
+  background: var(--glass-surface-weak);
+  border-color: var(--glass-edge-line);
+  backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* 减少动效 / 不支持 backdrop-filter 时退化为实色，保证可读性 */
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, .window-toolbar, .titlebar,
+  .browse-drawer, .proxy-modal, .player-confirm, .command-palette,
+  .toolbar-more-menu, #toolbar-page-menu,
+  .hongguo-card, .account-card, .settings-card,
+  .toolbar-search, .ep-chip, .release-note {
+    background: var(--bg-elevated);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* ============================================================
+   GLASS 外壳与底层（必须位于文件末尾：中间层的 RED CINEMA 规则
+   会以相同特异性覆盖这里的声明，只有最后加载才能真正生效）
+   ============================================================ */
+
+/* 底层：环境柔光重新启用，作为玻璃的可透色彩来源（此前被 display:none 关闭） */
+.cyber-backdrop {
+  background: var(--bg-canvas);
+}
+.cyber-backdrop-grid {
+  background-image:
+    linear-gradient(rgba(127, 139, 161, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(127, 139, 161, .05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  opacity: .7;
+}
+.cyber-backdrop-glow {
+  display: block;
+  filter: blur(110px);
+  opacity: .85;
+}
+.cyber-backdrop-glow.red { background: radial-gradient(circle, #ff304f30, transparent 66%); }
+.cyber-backdrop-glow.blue { background: radial-gradient(circle, #0f9fc02b, transparent 66%); }
+.cyber-backdrop-glow.violet { background: radial-gradient(circle, #6b46d926, transparent 66%); }
+:root[data-theme="dark"] .cyber-backdrop-glow.red { background: radial-gradient(circle, #ff304f38, transparent 66%); }
+:root[data-theme="dark"] .cyber-backdrop-glow.blue { background: radial-gradient(circle, #24dfff24, transparent 66%); }
+:root[data-theme="dark"] .cyber-backdrop-glow.violet { background: radial-gradient(circle, #8b5cff22, transparent 66%); }
+
+/* 外壳本身不再实色填充，改为透出底层 */
+.app-layout,
+.main-content {
+  background: transparent;
+}
+
+/* 侧栏：玻璃面 + 右侧细边 */
+.sidebar,
+:root[data-theme="dark"] .sidebar {
+  background: var(--glass-surface);
+  border-right: 1px solid var(--glass-edge-line);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+}
+
+/* 顶栏与标题栏：更薄的玻璃条 */
+.window-toolbar,
+:root[data-theme="dark"] .window-toolbar {
+  background: var(--glass-surface-weak);
+  border-bottom: 1px solid var(--glass-edge-line);
+  box-shadow: none;
+  backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+}
+.titlebar,
+:root[data-theme="dark"] .titlebar {
+  background: var(--glass-surface);
+  border-bottom: 1px solid var(--glass-edge-line);
+  box-shadow: none;
+  backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .cyber-backdrop-glow { display: none; }
+  .app-layout, .main-content { background: var(--bg-canvas); }
+  .sidebar, .window-toolbar, .titlebar {
+    background: var(--bg-elevated);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

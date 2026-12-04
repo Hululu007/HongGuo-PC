@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { applyStoredTheme } from '../theme';
 import './splash.css';
 
 const SPLASH_SESSION_KEY = 'hongguo:splash:v6-played';
@@ -103,6 +104,7 @@ export default function SplashScreen({ onDone }) {
   const activeLabel = STEPS[stepState.indexOf('active')]?.label;
 
   return <div className={`splash-screen ${leaving ? 'leaving' : ''}`} role="presentation" aria-hidden={leaving || undefined}>
+    <div className="splash-ambient" aria-hidden="true" />
     <div className="splash-particles" aria-hidden="true">
       {dust.map((item, i) => <span key={i} style={{
         left: `${item.left}%`,
@@ -141,10 +143,9 @@ export default function SplashScreen({ onDone }) {
 }
 
 // 极端情况兜底：主 UI 尚未写入主题时保证启动画面之后界面可读。
+// 必须复用 theme.js 的同一判定，否则「跟随系统 + 系统深色」会被错判成浅色。
 function initializeFallbackTheme() {
   try {
-    const stored = window.localStorage.getItem('hongguo-experience-preview:theme');
-    const dark = stored ? stored === 'dark' : false;
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    applyStoredTheme();
   } catch { document.documentElement.dataset.theme = 'light'; }
 }

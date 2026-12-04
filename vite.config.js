@@ -18,5 +18,10 @@ export default defineConfig({
   build: {
     outDir: 'dist-react',
     emptyOutDir: true,
+    // 渲染进程固定运行在 Electron 自带 Chromium 上。默认 target 会让 lightningcss
+    // 把标准 backdrop-filter 整条删除、只留 -webkit-backdrop-filter，而 Electron 45
+    // 的 Chromium 已不再把该前缀当别名，导致全部玻璃质感在发行版中失效。
+    // 锁定到本项目的 Chromium 基线后，标准属性被保留，玻璃层才真正生效。
+    cssTarget: 'chrome130',
   },
 });
