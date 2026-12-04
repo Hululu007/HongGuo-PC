@@ -319,12 +319,12 @@ async function runInstallerCheck() {
     assert.equal(oldHistory[0].series_id, historyId);
     assert.equal(oldHistory[0].currentTime, 37.5);
     await quitAppNormally();
-    result.checks.push('Real SHA256-pinned 1.80 NSIS installs, reports 1.80.0, saves settings and viewing history, and quits normally');
+    result.checks.push(`Real SHA256-pinned ${previousRelease.version} NSIS installs, reports ${previousRelease.version}, saves settings and viewing history, and quits normally`);
     seedAccountFixtures();
     install();
     verifyAccountFixtures(true);
     result.accountUpgradeRetentionTested = true;
-    result.checks.push('Real 1.80 to candidate NSIS upgrade preserves synthetic account files and official Cookies before application startup');
+    result.checks.push(`Real ${previousRelease.version} to candidate NSIS upgrade preserves synthetic account files and official Cookies before application startup`);
     await launch();
     assert.equal((await evaluate('window.electronAPI.getSettings()')).download_quality, '1080p');
     assert.equal(await evaluate('localStorage.getItem("hongguo-upgrade-smoke")'), 'from-1.80');
@@ -339,7 +339,7 @@ async function runInstallerCheck() {
     assert.equal(fs.readFileSync(retainedFile, 'utf8'), 'Existing download must survive installation');
     await quitAppNormally();
     result.crossVersionUpgradeTested = true;
-    result.checks.push(`Real 1.80.0 → ${pkg.version} NSIS upgrade reports the new version and retains settings, viewing history, local storage and existing download`);
+    result.checks.push(`Real ${previousRelease.version} → ${pkg.version} NSIS upgrade reports the new version and retains settings, viewing history, local storage and existing download`);
     uninstallCandidate();
     assert.equal(fs.readFileSync(retainedFile, 'utf8'), 'Existing download must survive installation');
     result.accountUninstallTested = true;

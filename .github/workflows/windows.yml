@@ -102,7 +102,7 @@ jobs:
       - name: Verify first-launch light theme in a fresh Electron profile
         if: ${{ !inputs.build_only }}
         run: node scripts/check-ui-theme.cjs --default-theme
-      - name: Verify x64 NSIS installer, isolated install, reinstall and real 1.80 upgrade
+      - name: Verify x64 NSIS installer, isolated install, reinstall and previous-release upgrade
         if: ${{ !inputs.build_only }}
         shell: pwsh
         run: |
