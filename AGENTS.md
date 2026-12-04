@@ -6,6 +6,15 @@
 - 必要的并行 Git 工作树放在 `.local/worktrees/`，临时分析放在 `.local/analysis/`，备份归档放在 `backups/`，构建与验收产物沿用项目内已有目录；本地资料不得进入公开发行资产。
 - 任务结束后整理临时工作树。清理前保全独有提交、未提交修改、未跟踪文件及被忽略的有效资料，并验证备份；使用 Git 正规移除工作树。目录联接只移除链接本身，不得递归删除共享目标。
 
+## 6.45 发行
+
+- 6.45（内部 `6.45.0`）已于 2026-12-04 正式发布，标签 `v6.45`，冻结源码 `c9f68ab88e5620a1509db2b226deb61d7f13fea5`；只修下拉框聚焦态的箭头铺满整格与红色双层描边，发行回执见 `docs/release-6.45.md`。
+- 根因一：`.input-field:focus` 使用带 `var()` 的 `background` 简写，计算期展开时把未写出的 `background-repeat`/`position`/`size` 重置为初始值，按钮图仍在，于是 12px 箭头变成平铺。**`.input-field` 相关规则只能写 `background-color`。**
+- 根因二：全局 `input/select:focus-visible` 的 3px 实心 outline 与 `.input-field:focus` 的 3px 光晕叠加成两层。现由 `.input-field:focus-visible { outline: none }` 收敛为一层边框加光晕；其他自带聚焦轮廓的控件不受影响。
+- 守卫：`scripts/check-window-layout.cjs` 断言任何命中 `.input-field` 的规则都不得出现 `background` 简写，且 `.input-field:focus-visible` 必须声明 `outline: none`；用 6.44 的 CSS 反向验证会失败。
+- 验证：本机 `npm test` 978 项单元测试通过；CI 候选输出「unit tests and 123 platform checks passed」；Electron 45.5.0 窗口内浅/深两套聚焦计算样式均为 `no-repeat` / `calc(100% - 10px) 50%` / `12px 12px`、`outline` 为 `none`；NSIS 隔离安装、同版本重装与 6.43.0→6.45.0 升级通过。
+- 遗留：本轮候选的上一正式版基线仍是 6.43.0，发行后已把 `scripts/check-windows-installer.cjs` 改为 6.44.0；未在隔离安装版内逐集实播（本版未改播放链路）；Release 正文的升级基线表述已按实际修正，资产与标签未改动。
+
 ## 6.44 发行
 
 - 6.44（内部 `6.44.0`）已于 2026-12-04 正式发布，标签 `v6.44`，冻结源码 `9df44fa407bd553d3e2e41ff354ede096e65dd0a`；重做玻璃质感与启动主题一致性，修复下载临时文件清理误判失败与分集列表重试不响应取消，并为加密分集加入 contentKey 解密兜底。发行回执见 `docs/release-6.44.md`。
