@@ -6,6 +6,16 @@
 - 必要的并行 Git 工作树放在 `.local/worktrees/`，临时分析放在 `.local/analysis/`，备份归档放在 `backups/`，构建与验收产物沿用项目内已有目录；本地资料不得进入公开发行资产。
 - 任务结束后整理临时工作树。清理前保全独有提交、未提交修改、未跟踪文件及被忽略的有效资料，并验证备份；使用 Git 正规移除工作树。目录联接只移除链接本身，不得递归删除共享目标。
 
+## 6.44 发行
+
+- 6.44（内部 `6.44.0`）已于 2026-12-04 正式发布，标签 `v6.44`，冻结源码 `9df44fa407bd553d3e2e41ff354ede096e65dd0a`；重做玻璃质感与启动主题一致性，修复下载临时文件清理误判失败与分集列表重试不响应取消，并为加密分集加入 contentKey 解密兜底。发行回执见 `docs/release-6.44.md`。
+- 玻璃质感的真实根因是构建，不是 CSS 覆盖：Vite 8 默认浏览器目标让 lightningcss 把标准 `backdrop-filter` 整条删除、只留 `-webkit-` 前缀，而 Electron 45 的 Chromium 已不再把该前缀当别名，导致发行版 51 处玻璃声明全部失效。修复为 `build.cssTarget: 'chrome130'`，且玻璃声明必须写字面量——含 `var()` 的值仍会被降级成前缀。**修改 `vite.config.js` 的 CSS 目标前先用真实窗口读 `getComputedStyle().backdropFilter` 复核。**
+- 启动画面改为跟随主题；`initializeFallbackTheme` 必须复用 `theme.js` 的 `applyStoredTheme()`，不得用「保存值是否为 dark」的二值判断（会把「跟随系统 + 系统深色」判成浅色）。
+- 解密兜底：`cencCompatibility()` 是 JS 链的唯一准入断言（cenc 方案、显式 senc、8 字节 IV、无 subsample、32 位 stco、senc 长度吻合）；断言不通过必须交回内置 FFmpeg，绝不静默尝试。`decryptContentKeyWithFallback()` 先 FFmpeg，兜底失败要保留原始错误并附 `fallbackReason`。
+- 验证：`npm test` 978 项单元与 123 项平台检查通过；真实 Electron 窗口浅/深双主题玻璃 `blur` 生效、全新 profile 首启为浅色；真实加密分集两条解密路径逐帧一致。CI 候选完成隔离安装、同版本重装与 6.43.0→6.44.0 安装器升级。
+- 仅 Windows x64；正式资产为安装 EXE 与匹配 `latest.yml`。仅提供 ByteVC2 的分集继续提示不支持；其他剧集、分集与线路仍需逐集判断。
+- 遗留：本轮未在隔离安装版内逐集实播，界面与解密验收来自源码级真实窗口与真实分集；不得把 CI 安装通过写成实播通过。
+
 ## 6.43 发行
 
 - 6.43（内部 `6.43.0`）已于 2026-12-04 正式发布，标签 `v6.43`，冻结源码 `a297912dbe85879cf996864b63255bc11aaaef06`；修复两处用户可见故障：个别分集提示「视频解密失败」实际是只提供 ByteVC2 编码、内置 FFmpeg 无法解码；下载页封面破图实际是详情接口返回 HEIC。发行回执见 `docs/release-6.43.md`。
