@@ -6,6 +6,14 @@
 - 必要的并行 Git 工作树放在 `.local/worktrees/`，临时分析放在 `.local/analysis/`，备份归档放在 `backups/`，构建与验收产物沿用项目内已有目录；本地资料不得进入公开发行资产。
 - 任务结束后整理临时工作树。清理前保全独有提交、未提交修改、未跟踪文件及被忽略的有效资料，并验证备份；使用 Git 正规移除工作树。目录联接只移除链接本身，不得递归删除共享目标。
 
+## 6.43 发行（源码目标）
+
+- 6.43（内部 `6.43.0`）修复两处用户可见故障：个别分集提示「视频解密失败」实际是只提供 ByteVC2 编码、内置 FFmpeg 无法解码；下载页封面破图实际是详情接口返回 HEIC。发行回执见 `docs/release-6.43.md`。
+- ByteVC2 处理：`parseAppPlayModel` 不再把 `bytevc2` 当可播候选，仅 ByteVC2 时抛 `BYTEVC2_UNSUPPORTED`；`fetchAppPlayUrlFresh` 对 preload 主路由做一次兼容重问，只把 `biz_param.device_level` 换成 4（`COMPAT_MODEL_DEVICE_LEVEL`），路由、签名、请求体形状与画像常量不变，失败即保留明确提示并停止自动重试与画质降级。单变量证据见 `docs/playback-bytevc2-2026-12-04.md`。
+- 封面处理：`src/native/cover-url.js` 的 `compatibleCoverUrl()` 是唯一出口规则；白名单 HEIC 改写为 `p3-novel.byteimg.com{对象路径}~tplv-shrink:640:0.image`，其余 HEIC 返回空串走占位；搜索、目录、详情、下载库回填与剧库读入（原地归一化，不改引用语义）统一调用。证据见 `docs/cover-heic-2026-12-04.md`。
+- 验证：`npm test` 785 项单元与 122 项平台检查通过；用户剧集第 1、2、3、21、57、250 集整集静音解码通过；详情封面实测 200 / `image/jpeg`；候选升级基线已改为 6.42.0 安装器。
+- 仅 Windows x64；正式资产为安装 EXE 与匹配 `latest.yml`。只见 ByteVC2 且无 HEVC 档位的分集继续提示不支持；其他剧集、分集与线路仍需逐集判断。
+
 ## 6.42 发行
 
 - 6.42（内部 `6.42.0`）已正式发布，标签 `v6.42`，冻结源码 `16772b3ca01b9bdbd7c0b274441af5e9564e395d`；修复 2026-12-03 App 播放签名改版：画像 `74732` / `7.4.7.32`、Medusa 字段 21=`369`、设备信封补齐至字段 38，单集 `video_model` 改为扁平 gzip 请求体。单变量证据与限制见 `docs/playback-source-2026-12-03.md`，发行回执见 `docs/release-6.42.md`。
