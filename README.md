@@ -55,9 +55,9 @@ Windows x64 NSIS 安装版检查 GitHub 正式版本。自 6.32 起，下载完�
 
 <!-- github-release:start -->
 
-**[v6.44](https://github.com/yuchen0x1/HongGuo-PC/releases/tag/v6.44)** · 2026-12-04
+**[v6.45](https://github.com/yuchen0x1/HongGuo-PC/releases/tag/v6.45)** · 2026-12-04
 
-本次更新重做界面质感与启动体验，并修复三处影响使用的可靠性问题。此前的玻璃质感在发行版里其实完全没生效——构建工具把标准 backdrop-filter 删掉了，只剩一个新版 Chromium 不再识别的旧前缀；启动画面在白天模式下会先闪黑近三秒；下载已完成但临时文件被占用时，任务会被误判为失败。此外为加密分集增加了一条不依赖内置 FFmpeg 的解密兜底，FFmpeg 被杀软删除或损坏时仍能播放与下载。
+本次更新修复下拉选择框在获得焦点时的显示错乱：下拉箭头会铺满整个输入框，外面还多出一圈红框，看上去像「框套框」。问题只在点击或键盘聚焦后出现，所以看起来像「只有部分位置不对劲」。本版把聚焦态收敛为一层描边，并让箭头在任何状态下都只出现在右侧一次。
 
 [全部发行记录](https://github.com/yuchen0x1/HongGuo-PC/releases)
 
