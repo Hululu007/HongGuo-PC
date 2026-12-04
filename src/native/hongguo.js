@@ -8,7 +8,7 @@ const { isPublicMediaUrl, webMediaRequestOptions } = require('./web-media-guard'
 const { routeDiagnostic, playbackFailureMessage, safeCode } = require('./playback-diagnostics');
 const { createPlaybackManager } = require('./playback-manager');
 const { createPlaybackDiagnostics } = require('./playback-diagnostics');
-const { throwIfAborted } = require('./request-signal');
+const { throwIfAborted, abortError } = require('./request-signal');
 const { isMediaExpired } = require('./media-url-manager');
 const { compatibleCoverUrl } = require('./cover-url');
 const { classifyPlaybackError, isProtectedPlaybackError } = require('./playback-errors');
@@ -106,7 +106,14 @@ async function apiCall(request, retries = 3, timeout = 25000, deadline = 0, abor
         if (err.detail === undefined) err.detail = signal;
         throw err;
       }
-      await new Promise(r => setTimeout(r, wait));
+      // Cancellation must not sit out the backoff: a user who navigates away
+      // would otherwise keep an episode-list request alive for up to six seconds.
+      await new Promise((resolve, reject) => {
+        const onAbort = () => { clearTimeout(timer); reject(abortError(abortSignal)); };
+        const timer = setTimeout(() => { abortSignal?.removeEventListener('abort', onAbort); resolve(); }, wait);
+        if (abortSignal?.aborted) { clearTimeout(timer); reject(abortError(abortSignal)); return; }
+        abortSignal?.addEventListener('abort', onAbort, { once: true });
+      });
     }
   }
 }
@@ -524,6 +531,9 @@ async function fetchEpisodeListFresh(seriesId, { deadline = 0, signal } = {}) {
     const request = require('./app-source').signedEpisodeListRequest(seriesId);
     j = await apiCall(request, 3, 25000, deadline, signal);
   } catch (e) {
+    // A cancelled fallback request must stay a cancellation, not become a
+    // generic "both sources failed" message the caller would retry.
+    throwIfAborted(signal);
     throw new Error(`获取分集失败：官网数据源（${webError.message}），备用接口（${e.message || '请求失败'}）`);
   }
   if (!j || j.code !== 0) {
@@ -1134,6 +1144,79 @@ function rebuildMoov(data, moovOff, moovSize, top) {
 }
 
 /**
+ * 纯 JS 解密链的能力边界检查。
+ *
+ * decryptMp4Buffer 只覆盖 cenc 方案 + 显式 senc + 每样本 8 字节 IV + 无 subsample +
+ * 32 位 chunk offset。超出这些假设时它不会抛错，而是跳过解密或按错误步长读 IV，
+ * 产出一个「看似成功」的坏文件。所以只能在断言成立时把片源交给它，否则必须用 FFmpeg。
+ *
+ * @returns {{ok: boolean, reason: string}} ok 为 true 时才可安全使用 decryptMp4Buffer。
+ */
+function cencCompatibility(data) {
+  try {
+    if (!Buffer.isBuffer(data) || data.length < 32) return { ok: false, reason: '不是有效的 MP4 数据' };
+    const moov = parseBoxes(data, 0, data.length).find(b => b.typ === 'moov');
+    if (!moov) return { ok: false, reason: '缺少 moov' };
+    const stbls = [];
+    (function walk(list) {
+      for (const b of list || []) {
+        if (b.typ === 'stbl') stbls.push(b);
+        if (b.children) walk(b.children);
+      }
+    })([moov]);
+    if (!stbls.length) return { ok: false, reason: '缺少采样表' };
+
+    let protectedTracks = 0;
+    for (const stbl of stbls) {
+      const kids = stbl.children || [];
+      if (kids.some(b => b.typ === 'co64')) return { ok: false, reason: '使用 64 位块偏移' };
+      const stsd = kids.find(b => b.typ === 'stsd');
+      if (!stsd || stsd.size < 24) continue;
+      if (!data.readUInt32BE(stsd.off + 12)) continue;
+      const entry = stsd.off + 16;
+      const entrySize = data.readUInt32BE(entry);
+      const entryType = data.subarray(entry + 4, entry + 8).toString('latin1');
+      if (entryType !== 'encv' && entryType !== 'enca') continue;
+      protectedTracks++;
+
+      // 8 字节 box 头之后是 78 字节 VisualSampleEntry / 28 字节 AudioSampleEntry（已按真实片源核对）。
+      const innerStart = entry + 8 + (entryType === 'encv' ? 78 : 28);
+      const innerEnd = entry + entrySize;
+      if (innerEnd > stsd.off + stsd.size || innerStart >= innerEnd) return { ok: false, reason: '样本描述异常' };
+
+      const sinf = parseBoxes(data, innerStart, innerEnd).find(b => b.typ === 'sinf');
+      if (sinf) {
+        const sinfKids = parseBoxes(data, sinf.off + sinf.hdr, sinf.off + sinf.size);
+        const schm = sinfKids.find(b => b.typ === 'schm');
+        if (schm && schm.size >= schm.hdr + 8) {
+          const scheme = data.subarray(schm.off + schm.hdr + 4, schm.off + schm.hdr + 8).toString('latin1');
+          if (scheme !== 'cenc') return { ok: false, reason: `加密方案 ${scheme} 不受支持` };
+        }
+        const schi = sinfKids.find(b => b.typ === 'schi');
+        if (schi) {
+          const tenc = parseBoxes(data, schi.off + schi.hdr, schi.off + schi.size).find(b => b.typ === 'tenc');
+          // tenc v0：8 头 + 4 版本/标志 + 1 reserved + 1 crypt/skip + 1 isProtected + 1 ivSize
+          if (tenc && tenc.off + 16 <= data.length && data.readUInt8(tenc.off + 8) === 0) {
+            const ivSize = data.readUInt8(tenc.off + 15);
+            if (ivSize !== 8) return { ok: false, reason: `每样本 IV 为 ${ivSize} 字节` };
+          }
+        }
+      }
+
+      const senc = kids.find(b => b.typ === 'senc');
+      if (!senc) return { ok: false, reason: '缺少 senc（仅 saiz/saio 布局）' };
+      if (senc.size < 16) return { ok: false, reason: 'senc 结构异常' };
+      if (data.readUIntBE(senc.off + 9, 3) & 1) return { ok: false, reason: 'senc 含 subsample 信息' };
+      if (senc.size - 16 !== data.readUInt32BE(senc.off + 12) * 8) return { ok: false, reason: 'senc 条目长度与 IV 大小不符' };
+    }
+    if (!protectedTracks) return { ok: false, reason: '没有找到受保护的轨道' };
+    return { ok: true, reason: '' };
+  } catch (_) {
+    return { ok: false, reason: '无法解析加密结构' };
+  }
+}
+
+/**
  * 解密 CENC-AES-CTR 加密的 MP4（内存版）
  * 输入一个完整的加密 MP4 Buffer，返回解密并重建过 moov 的 Buffer。
  * 注意：会就地修改传入的 Buffer（调用方应独占它）。
@@ -1300,6 +1383,7 @@ module.exports = {
   fetchPlayUrlSingle,
   fetchPlayUrlFromWeb,
   deriveKey,
+  cencCompatibility,
   decryptMp4File,
   decryptMp4Buffer,
   VIDEO_REFERER,

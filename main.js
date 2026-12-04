@@ -1097,6 +1097,9 @@ async function executeHongguoDownload(task) {
       notifyQuality(Number.parseInt(actual, 10));
       return actual;
     };
+    // Temporary names are routinely held by antivirus/indexers; failing to delete
+    // one after publication must never turn a finished download into a failure.
+    const discardTemporary = file => { try { fs.unlinkSync(file); } catch (error) { console.warn('[Download] 临时文件未删除:', file, error.code); } };
     const root = String(settings.root || '').trim() || app.getPath('downloads');
     const downloadDir = task.customDir || seriesDownloadDir(root, hongguoInfo?.series_id, series_title);
     const finalPath = task.savePath || path.join(downloadDir, filename);
@@ -1129,7 +1132,7 @@ async function executeHongguoDownload(task) {
       source.token.throwIfRequested();
       task.status = 'completed'; task.progress = 100; task.endTime = Date.now(); delete task.sourceRetries;
       persistDownloadTasksQuietly('完成');
-      sendToRenderer('download-completed', { id, path: finalPath });
+      sendToRenderer('download-completed', { id, path: finalPath, actualQuality: task.actualQuality, qualityNotice: task.qualityNotice || '' });
       return;
     }
     tmpPath = finalPath + '.enc.tmp';
@@ -1146,7 +1149,7 @@ async function executeHongguoDownload(task) {
       } else await fsp.writeFile(tmpPath, cached.buffer, { mode: 0o600 });
       source.token.throwIfRequested();
       try { task.actualQuality = await verifyDownloadQuality(tmpPath, quality, false, true, source.token); reusedCache = true; }
-      catch (_) { fs.unlinkSync(tmpPath); }
+      catch (_) { discardTemporary(tmpPath); }
       source.token.throwIfRequested();
       checkCustomAccess(vid);
       if (reusedCache) {
@@ -1190,12 +1193,12 @@ async function executeHongguoDownload(task) {
       if (playInfo.contentKey) {
         const decodedPath = tmpPath + '.decoded';
         try {
-          await decryptContentKeyFile(tmpPath, decodedPath, playInfo.contentKey, { cancelToken: source.token, signal: recoverySignal });
+          await decryptContentKeyWithFallback(tmpPath, decodedPath, playInfo.contentKey, { cancelToken: source.token, signal: recoverySignal });
           task.actualQuality = await verifyReceived(decodedPath);
           source.token.throwIfRequested();
           publishDownloadFile(decodedPath, finalPath);
         } finally { try { fs.unlinkSync(decodedPath); } catch (_) {} }
-        fs.unlinkSync(tmpPath);
+        discardTemporary(tmpPath);
       } else if (playInfo.spadeA) {
         const key = hongguo.deriveKey(playInfo.spadeA);
         if (!key) throw new Error('Key 派生失败');
@@ -1208,7 +1211,7 @@ async function executeHongguoDownload(task) {
           publishDownloadFile(decodedPath, finalPath);
         }
         finally { try { fs.unlinkSync(decodedPath); } catch (_) {} }
-        fs.unlinkSync(tmpPath);
+        discardTemporary(tmpPath);
       } else {
         task.actualQuality = await verifyReceived(tmpPath);
         source.token.throwIfRequested();
@@ -3608,6 +3611,37 @@ async function decryptContentKeyFile(input, output, contentKey, { signal, cancel
   }
 }
 
+/**
+ * CENC 解密：FFmpeg 仍是主路径，覆盖 senc / saiz-saio、16 字节 IV、cbcs 等变体。
+ * 只有在 FFmpeg 不可用或解密失败，且片源落在纯 JS 链的已知能力内时，才用同一个
+ * contentKey 走 decryptInWorker 兜底；兜底失败时保留 FFmpeg 的原始错误，
+ * 避免把「内置 FFmpeg 缺失」或「编码不支持」替换成更模糊的结论。
+ */
+async function decryptContentKeyWithFallback(input, output, contentKey, { signal, cancelToken } = {}) {
+  try {
+    await decryptContentKeyFile(input, output, contentKey, { signal, cancelToken });
+    return 'ffmpeg';
+  } catch (error) {
+    if (signal?.aborted || cancelToken?.reason) throw error;
+    if (typeof hongguo.cencCompatibility !== 'function') throw error;
+    let compatibility;
+    try { compatibility = hongguo.cencCompatibility(await fsp.readFile(input)); }
+    catch (_) { throw error; }
+    if (!compatibility.ok) throw error;
+    try {
+      await decryptInWorker({ srcPath: input, dstPath: output, key: Buffer.from(contentKey, 'hex') }, { signal, cancelToken });
+    } catch (fallbackError) {
+      // 保留 FFmpeg 的原始诊断（缺失或编码不支持最贴近用户可行动的原因），并附上兜底失败原因。
+      try { error.fallbackReason = String(fallbackError?.message || fallbackError).slice(0, 120); } catch (_) {}
+      throw error;
+    }
+    if (signal?.aborted || cancelToken?.reason) throw new Error('已取消媒体解密');
+    const size = await fsp.stat(output).then(stats => stats.size, () => 0);
+    if (!size) throw error;
+    return 'js';
+  }
+}
+
 /** Encrypted sources and compatibility transcoding still require the complete MP4. */
 async function fetchDecryptedEpisode(vid, onProgress, seriesId, playInfo, signal, maxBytes = ONLINE_MAX_BYTES, force = false, quality = 'auto', getRequestId) {
   return withMediaRecovery(vid, seriesId, { playInfo, signal, force, quality, getRequestId }, (candidate, recoverySignal) =>
@@ -3653,7 +3687,7 @@ async function fetchDecryptedEpisodeOnce(vid, onProgress, seriesId, playInfo, si
       await pipeline(response.data, fs.createWriteStream(input, { mode: 0o600 }), { signal });
       if (!received || (total && received !== total)) throw mediaTransferError('视频下载不完整，请重试');
       if (onProgress) onProgress(received, received, 'decrypting');
-      await decryptContentKeyFile(input, output, playInfo.contentKey, { signal });
+      await decryptContentKeyWithFallback(input, output, playInfo.contentKey, { signal });
       if ((await fsp.stat(output)).size > maxBytes) throw tooLarge();
       return await fsp.readFile(output);
     } finally {
