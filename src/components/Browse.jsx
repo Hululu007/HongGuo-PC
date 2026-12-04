@@ -654,7 +654,8 @@ function Browse({ onNavigate, active = true }) {
                 <div className="browse-cover">
                   {item.rank > 0 && <span className="browse-rank-badge">第 {item.rank} 名</span>}
                   {item.cover ? (
-                    <img src={item.cover} alt={item.series_title} loading="lazy" />
+                    <img src={item.cover} alt={item.series_title} loading="lazy"
+                      onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
                   ) : (
                     <div className="cover-placeholder"><Film size={22} /></div>
                   )}
@@ -753,7 +754,8 @@ function Browse({ onNavigate, active = true }) {
               <>
                 <div className="browse-drawer-body">
                   <div className="browse-drawer-info">
-                    {detail.cover && <img src={detail.cover} alt="" className="browse-drawer-cover" />}
+                    {detail.cover && <img src={detail.cover} alt="" className="browse-drawer-cover"
+                      onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />}
                     <div className="browse-drawer-meta">
                       <div className="browse-drawer-count">
                         {mediaSourceLabel(detail.series_id, mediaSources)} · 共 {detail.total} 集 · 已下载 <b>{detail.completedCount}</b> 集

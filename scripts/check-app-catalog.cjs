@@ -40,6 +40,8 @@ function fixture(respond = () => categoryPayload()) {
         },
       };
       if (name === './hongguo-app-search') return require(path.join(nativeDir, 'hongguo-app-search'));
+      // Covers are normalized to a decodable JPEG here, not by each caller.
+      if (name === './cover-url') return require(path.join(nativeDir, 'cover-url'));
       throw new Error(`Unexpected dependency: ${name}`);
     },
   };

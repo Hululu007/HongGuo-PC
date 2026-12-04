@@ -2,6 +2,7 @@
 const { signedSearchRequest, parseSearchInteger, requestJson } = require('./app-source');
 const { getPlaybackDevice } = require('./playback-device');
 const { stripMarkupText } = require('./plain-text');
+const { compatibleCoverUrl } = require('./cover-url');
 
 const SEARCH_TAB = 11;
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -17,10 +18,9 @@ function cleanTitle(value) {
 }
 
 function appCover(value) {
-  const url = String(value || '').trim();
-  if (!/^https?:\/\//i.test(url)) return '';
-  // The App returns HEIC variants that Chromium may not decode; leave them blank rather than a broken card.
-  return /\.heic(?:\?|$)/i.test(url) ? '' : url;
+  // HEIC covers either resolve to their verified JPEG variant or stay blank,
+  // never a broken card: the App serves `/novel-pic/...heic` by default.
+  return compatibleCoverUrl(value);
 }
 
 async function defaultRequest(signed, deadline) {

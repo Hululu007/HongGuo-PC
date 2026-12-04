@@ -828,7 +828,8 @@ function DownloadManager({ onNavigate, active = true }) {
                 <input className="dm-task-select" type="checkbox" aria-label={`选择 ${task.title || task.filename}`} checked={isSel} onClick={(e) => e.stopPropagation()} onChange={() => toggleSelect(task.id)} />
                 <div className="dm-task-cover">
                   {task.videoInfo && task.videoInfo.cover ? (
-                    <img src={task.videoInfo.cover} alt="" />
+                    <img src={task.videoInfo.cover} alt=""
+                      onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
                   ) : (
                     <div className="cover-placeholder"><Film size={18} /></div>
                   )}

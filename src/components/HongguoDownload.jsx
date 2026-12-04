@@ -19,6 +19,7 @@ function HongguoDownload({ onNavigate, active = true, seedTerm = '' }) {
 
   // 短剧解析结果
   const [seriesData, setSeriesData] = useState(null); // { series_id, series_title, cover, total, episodes: [...] }
+  const [coverError, setCoverError] = useState(false);
   const [selectedVids, setSelectedVids] = useState(new Set());
   const [rangeInput, setRangeInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +43,8 @@ function HongguoDownload({ onNavigate, active = true, seedTerm = '' }) {
   // 全局搜索（Ctrl+K）的种子词到达时必须回到「搜索剧集」页签：
   // 否则搜索只在隐藏面板里执行，用户看到的仍是「粘贴链接」页，表现为 Ctrl+K 搜索无反应。
   useEffect(() => { if (seedTerm) setTab('search'); }, [seedTerm]);
+  // 换剧后重置封面失败标记，避免上一部的破图状态延续到新封面。
+  useEffect(() => { setCoverError(false); }, [seriesData?.series_id, seriesData?.cover]);
 
   useEffect(() => () => { resolveRequest.current++; }, []);
   useEffect(() => {
@@ -431,8 +434,9 @@ const handleSeasonPick = async (season) => {
           {/* 短剧元信息 */}
           <div className="series-header">
             <div className="series-info">
-              {seriesData.cover ? (
-                <img src={seriesData.cover} alt={seriesData.series_title} className="series-cover" />
+              {seriesData.cover && !coverError ? (
+                <img src={seriesData.cover} alt={seriesData.series_title} className="series-cover"
+                  onError={() => setCoverError(true)} />
               ) : (
                 <div className="series-cover-placeholder">
                   <Film size={28} />

@@ -10,6 +10,7 @@ const { createPlaybackManager } = require('./playback-manager');
 const { createPlaybackDiagnostics } = require('./playback-diagnostics');
 const { throwIfAborted } = require('./request-signal');
 const { isMediaExpired } = require('./media-url-manager');
+const { compatibleCoverUrl } = require('./cover-url');
 const { classifyPlaybackError, isProtectedPlaybackError } = require('./playback-errors');
 const { OFFICIAL_WEB_PROFILE, publicEpisodePermission, publicMovieDuration,
   resolveOfficialPublicPlayback } = require('./official-web-playback');
@@ -209,7 +210,8 @@ function parseEpisodeListHtml(html, seriesId) {
   if (!vids.length) throw new Error('官网分集列表为空');
 
   const seriesTitle = typeof detail.series_name === 'string' ? detail.series_name : '未命名短剧';
-  const cover = typeof detail.series_cover === 'string' ? detail.series_cover : '';
+  // The web detail answers HEIC covers, which Chromium cannot decode.
+  const cover = compatibleCoverUrl(typeof detail.series_cover === 'string' ? detail.series_cover : '');
   const accessible = detail.accessible_episode_cnt;
   const webAccessibleEpisodes = accessible != null && /^\d+$/.test(String(accessible))
     ? Math.min(Number(accessible), vids.length) : null;
@@ -564,14 +566,14 @@ async function fetchEpisodeListFresh(seriesId, { deadline = 0, signal } = {}) {
     title: item.title || '',
     series_id: String(item.series_id || sid),
     series_title: vd.series_title || '',
-    cover: vd.series_cover || vd.cover_url || item.cover_url || '',
+    cover: compatibleCoverUrl(vd.series_cover || vd.cover_url || item.cover_url || ''),
   }));
   if (!eps.length) throw new Error('备用接口分集列表为空');
   eps.sort((a, b) => a.vid_index - b.vid_index);
   return {
     series_id: String(sid),
     series_title: vd.series_title || '未命名短剧',
-    cover: vd.series_cover || vd.cover_url || (eps[0] && eps[0].cover) || '',
+    cover: compatibleCoverUrl(vd.series_cover || vd.cover_url || (eps[0] && eps[0].cover) || ''),
     description: typeof vd.series_intro === 'string' ? vd.series_intro : '',
     total: eps.length,
     episodes: eps,

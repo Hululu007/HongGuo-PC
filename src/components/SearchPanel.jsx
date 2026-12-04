@@ -411,7 +411,8 @@ function SearchPanel({ onSelectSeries, onSwitchToInput, active = true, seedTerm 
               >
                 <div className="search-cover">
                   {item.cover ? (
-                    <img src={item.cover} alt={item.series_title} loading="lazy" />
+                    <img src={item.cover} alt={item.series_title} loading="lazy"
+                      onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
                   ) : (
                     <div className="cover-placeholder">
                       <Film size={22} />

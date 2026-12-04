@@ -48,6 +48,7 @@ const { safeCode, sanitizePlaybackDiagnostics, updatePlaybackRoute, playbackFail
 const { classifyPlaybackError, playbackRecoveryPolicy } = require('./src/native/playback-errors');
 const { isMediaExpired } = require('./src/native/media-url-manager');
 const { normalizeDownloadQuality, meetsDownloadQuality } = require('./src/native/download-quality');
+const { compatibleCoverUrl } = require('./src/native/cover-url');
 const { downloadErrorDetails } = require('./src/native/download-error');
 const { decryptInWorker } = require('./src/native/decrypt-worker.cjs');
 const store = require('./src/store');
@@ -616,7 +617,7 @@ function rebuildSeriesRegistryFromTasks() {
       groups.set(sid, {
         series_id: sid,
         series_title: info.series_title || '未命名短剧',
-        cover: (t.videoInfo && t.videoInfo.cover) || '',
+        cover: compatibleCoverUrl((t.videoInfo && t.videoInfo.cover) || ''),
         episodes: new Map(),
       });
     }
@@ -627,7 +628,7 @@ function rebuildSeriesRegistryFromTasks() {
         vid: String(info.vid),
         vid_index: idx,
         title: info.ep_title || '',
-        cover: (t.videoInfo && t.videoInfo.cover) || '',
+        cover: compatibleCoverUrl((t.videoInfo && t.videoInfo.cover) || ''),
       });
     }
   }
@@ -711,6 +712,17 @@ let seriesRegistry = [];
 
 function loadSeriesRegistry() {
   seriesRegistry = store.getSeries() || [];
+  // Older builds persisted HEIC covers; normalize in place so history stops breaking
+  // without detaching the entries the store hands us.
+  for (const entry of seriesRegistry) {
+    if (!entry || typeof entry !== 'object') continue;
+    entry.cover = compatibleCoverUrl(entry.cover);
+    if (Array.isArray(entry.episodes)) {
+      for (const episode of entry.episodes) {
+        if (episode && typeof episode === 'object') episode.cover = compatibleCoverUrl(episode.cover);
+      }
+    }
+  }
 }
 
 function saveSeriesRegistry() {
@@ -728,7 +740,7 @@ function upsertSeriesRegistry(data) {
   const entry = {
     series_id: sid,
     series_title: data.series_title || '未命名短剧',
-    cover: data.cover || '',
+    cover: compatibleCoverUrl(data.cover),
     total: data.episodes.length,
     web_accessible_episodes: data.web_accessible_episodes ?? null,
     episodes: data.episodes.map((e) => ({
