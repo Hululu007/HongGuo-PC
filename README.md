@@ -55,9 +55,9 @@ Windows x64 NSIS 安装版检查 GitHub 正式版本。自 6.32 起，下载完�
 
 <!-- github-release:start -->
 
-**[v6.42](https://github.com/yuchen0x1/HongGuo-PC/releases/tag/v6.42)** · 2026-12-03
+**[v6.43](https://github.com/yuchen0x1/HongGuo-PC/releases/tag/v6.43)** · 2026-12-04
 
-本次更新修复 2026-12-03 起部分剧集提示「官网当前入口未提供本集，App 播放接口返回空响应」的问题。红果 App 播放链路同时更换了客户端画像、签名字段与单集模型请求格式；本版按当前协议恢复完整分集列表与播放取源，并加入定时播放健康探针和依赖安全更新。
+本次更新修复两处播放与显示问题。个别分集提示「视频解密失败」而无法播放，实际是这些分集只提供内置播放器无法解码的 ByteVC2 编码，解密本身是成功的；下载页封面显示为破图并把剧名挤成多行，实际是封面原图为 HEIC。现在会自动再取一次可播放档位，拿不到时给出准确提示；封面统一换成可显示的 JPEG。
 
 [全部发行记录](https://github.com/yuchen0x1/HongGuo-PC/releases)
 
