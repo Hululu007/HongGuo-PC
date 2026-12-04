@@ -50,6 +50,7 @@ const MESSAGES = Object.freeze({
   MEDIA_FORMAT_UNSUPPORTED: '当前媒体格式不受支持，未作为完整分集下载。',
   MANIFEST_LOAD_FAILED: 'HLS/DASH 媒体清单加载失败，未完成下载。',
   MEDIA_SEGMENT_FAILED: '视频媒体资源请求失败，未完成下载。', PLAYER_ERROR: '媒体处理发生错误，未完成下载。',
+  BYTEVC2_UNSUPPORTED: '本集仅提供 ByteVC2 编码，本机无法解码，未下载。',
 });
 const SOURCE_NAMES = Object.freeze({ web: '网页', app: 'App', api: '旧接口', custom: '自定义源', xifan: '喜番' });
 const checkedCode = value => typeof value === 'string' ? safeCode(value) || (networkFailure(value) ? value : '') : '';

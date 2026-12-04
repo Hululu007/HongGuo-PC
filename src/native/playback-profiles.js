@@ -34,6 +34,13 @@ const MODEL_PROFILE = freeze({
   recovery: { maxNetworkRetries: 1, maxDeviceRefreshes: 1, retryDelayMs: 250, pacingMs: 1000 },
 });
 
+// Some episodes answer the verified `device_level: 2` model with ByteVC2-only
+// renditions, which the bundled FFmpeg/Chromium cannot decode. The same episode
+// answers `device_level: 4` with the plain HEVC (bytevc1) ladder. This is a single
+// variable compat re-ask, never a change to the pinned profile itself; evidence in
+// docs/playback-bytevc2-2026-12-04.md.
+const COMPAT_MODEL_DEVICE_LEVEL = 4;
+
 const UPSTREAM_PLAYBACK_PROFILE = freeze({
   id: 'hongguo-app-74332-medusa377-upstream-v8.3', version: '2026-11-25.2', schema: 1,
   evidence: { repository: 'jackotom/hongguo-drama', tag: 'v8.3',
@@ -213,5 +220,5 @@ function createRequestProfileManager({ profiles = [MODEL_PROFILE], activeId = MO
 const requestProfiles = createRequestProfileManager();
 const getPlaybackProfile = () => requestProfiles.current();
 const getPlaybackProfileStatus = () => requestProfiles.status();
-module.exports = { MODEL_PROFILE, UPSTREAM_PLAYBACK_PROFILE, VIDEO_MODEL_PROFILE, LEGACY_PLAYBACK, DEVICE_REGISTRATION, createRequestProfileManager,
+module.exports = { MODEL_PROFILE, UPSTREAM_PLAYBACK_PROFILE, VIDEO_MODEL_PROFILE, LEGACY_PLAYBACK, DEVICE_REGISTRATION, COMPAT_MODEL_DEVICE_LEVEL, createRequestProfileManager,
   getPlaybackSigningProfile, getPlaybackRouteProfile, getPlaybackProfile, getPlaybackProfileStatus, requestProfiles };

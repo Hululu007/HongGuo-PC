@@ -5,7 +5,7 @@ const FAULT_CODES = Object.freeze([
   'NETWORK_DISCONNECTED', 'MEDIA_URL_EXPIRED', 'CDN_UNAVAILABLE', 'MEDIA_DECRYPT_FAILED',
   'CODEC_UNSUPPORTED', 'PLAYER_DECODE_FAILED', 'API_BUSINESS_ERROR', 'API_PARSE_ERROR',
   'SOURCE_EMPTY', 'API_HTTP_ERROR', 'SOURCE_PROVIDERS_FAILED', 'MEDIA_FORMAT_UNSUPPORTED',
-  'MANIFEST_LOAD_FAILED', 'MEDIA_SEGMENT_FAILED', 'PLAYER_ERROR',
+  'MANIFEST_LOAD_FAILED', 'MEDIA_SEGMENT_FAILED', 'PLAYER_ERROR', 'BYTEVC2_UNSUPPORTED',
 ]);
 const faults = new Set(FAULT_CODES);
 const POLICIES = Object.freeze(Object.fromEntries([
@@ -33,6 +33,7 @@ const POLICIES = Object.freeze(Object.fromEntries([
   ['MANIFEST_LOAD_FAILED', 'refresh-source', 1, 'HLS/DASH 媒体清单加载失败，请重新获取片源。'],
   ['MEDIA_SEGMENT_FAILED', 'refresh-source', 1, '视频媒体资源请求失败，请重新获取片源。'],
   ['PLAYER_ERROR', 'stop', 0, '播放器内部发生错误，请重试本集并保留诊断报告。'],
+  ['BYTEVC2_UNSUPPORTED', 'stop', 0, '本集仅提供 ByteVC2 编码，内置播放器无法解码；请在红果官方 App 观看。'],
 ].map(([code, action, maxRetries, message]) => [code, Object.freeze({ action, maxRetries, retryable: maxRetries > 0, message })])));
 const UNKNOWN_POLICY = Object.freeze({ action: 'stop', maxRetries: 0, retryable: false, message: '当前内容暂时无法播放，请稍后重试。' });
 const PROTECTED_POLICY = Object.freeze({ action: 'stop', maxRetries: 0, retryable: false,

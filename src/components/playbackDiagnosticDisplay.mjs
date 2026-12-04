@@ -17,6 +17,7 @@ const FAULT = {
   API_HTTP_ERROR: '接口 HTTP 错误', SOURCE_PROVIDERS_FAILED: '官网入口与 App 接口均未提供本集',
   MEDIA_FORMAT_UNSUPPORTED: '媒体格式不支持', MANIFEST_LOAD_FAILED: '媒体清单加载失败',
   MEDIA_SEGMENT_FAILED: '媒体资源请求失败', PLAYER_ERROR: '播放器内部错误', DRM_UNSUPPORTED: '受保护媒体需官方授权播放器',
+  BYTEVC2_UNSUPPORTED: '本集仅提供 ByteVC2 编码',
 };
 const lookup = (map, key, fallback) => Object.hasOwn(map, key) ? map[key] : fallback;
 const safeVersion = value => typeof value === 'string' && /^\d{1,4}(?:[.-]\d{1,4}){1,4}$/.test(value) ? value : '尚未读取';

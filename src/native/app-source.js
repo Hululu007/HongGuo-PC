@@ -12,7 +12,8 @@ const { registerPlaybackDevice, createPlaybackIdentityManager } = require('./pla
 const { signPlayer } = require('./playback-signature');
 const { signPlaybackV5 } = require('./playback-v5');
 const { getPlaybackProfile, getPlaybackProfileStatus, LEGACY_PLAYBACK, requestProfiles,
-    MODEL_PROFILE, UPSTREAM_PLAYBACK_PROFILE, VIDEO_MODEL_PROFILE, getPlaybackRouteProfile } = require('./playback-profiles');
+    MODEL_PROFILE, UPSTREAM_PLAYBACK_PROFILE, VIDEO_MODEL_PROFILE, COMPAT_MODEL_DEVICE_LEVEL,
+    getPlaybackRouteProfile } = require('./playback-profiles');
 const { abortError, throwIfAborted, boundedSignal, networkFailure } = require('./request-signal');
 const sm3 = require('./sm3');
 const { normalizeDownloadQuality, meetsDownloadQuality } = require('./download-quality');
@@ -742,6 +743,35 @@ async function fetchAppPlayUrlFresh(vid, options) {
             throwIfAborted(signal);
             return ready(parseAppPlayModel(info, vid, options, false, true));
         }
+        // Some episodes answer the verified preload model with ByteVC2-only
+        // renditions. Re-ask the same signed route once at the playable device
+        // level instead of handing an undecodable variant to FFmpeg. Only the
+        // `device_level` value changes; route, payload shape and profile stay pinned.
+        const compatPlayableModel = async () => {
+            if (routeId !== profile.routes[0].id || selectedProfile !== profile) return null;
+            if (overallDeadline - Date.now() < profile.timeout.minimumRouteMs) return null;
+            const payload = JSON.stringify({ ...profile.body,
+                biz_param: { ...profile.body.biz_param, device_level: COMPAT_MODEL_DEVICE_LEVEL },
+                mixed_video_id_map: { '1004': [vid] } });
+            const signed = playbackRequest(payload, identity, vid);
+            signed.headers.Connection = 'close';
+            const started = Date.now();
+            requestCount++;
+            try {
+                const response = await requestJson(signed.url, { method: signed.method, headers: signed.headers, data: signed.body },
+                    Math.min(started + profile.timeout.requestMs, overallDeadline), signal);
+                const compatModel = playbackModel(response, vid, false, options);
+                const parsed = parseAppPlayModel(compatModel, vid, options, true);
+                requestElapsedMs = Date.now() - started;
+                observe({ routeId, elapsedMs: requestElapsedMs, status: 200, code: '', attempt: requestCount, modelValid: true });
+                return parsed;
+            } catch (compatError) {
+                throwIfAborted(signal);
+                observe({ routeId, elapsedMs: Date.now() - started, status: Number(compatError.status) || 0,
+                    code: String(compatError.code || 'INVALID_RESPONSE'), attempt: requestCount, modelValid: false });
+                return null;
+            }
+        };
         try {
             const parsed = parseAppPlayModel(model, vid, options, true);
             // The single-video model states the complete episode length; keep it as
@@ -749,6 +779,10 @@ async function fetchAppPlayUrlFresh(vid, options) {
             return ready(selectedProfile === VIDEO_MODEL_PROFILE
                 ? { ...parsed, duration: Number(model.video_duration) } : parsed);
         } catch (error) {
+            if (error.code === 'BYTEVC2_UNSUPPORTED') {
+                const recovered = await compatPlayableModel();
+                if (recovered) return ready(recovered);
+            }
             // Only absent encryption metadata enables this recovery path; the fallback
             // must independently pass identity, duration, encryption and URL validation.
             const duration = Number(model.video_duration);
@@ -813,25 +847,27 @@ function parseAppPlayModel(info, vid, options, inline, requireEncryptionMetadata
             .map(pair => pair.map(Number)).find(pair => pair.every(value => Number.isFinite(value) && value > 0)) || [0, 0];
         const pixels = width && height ? Math.min(width, height) : Number(quality.match(/\d+/)?.[0] || 0);
         return { item, codec, codecRank, quality, pixels, width, height };
-    }).filter(row => row.codecRank < 3 && (!minimumPixels || Math.min(row.width, row.height) >= minimumPixels)
-        && (row.codecRank !== 2 || (row.width > 0 && row.height > 0 && typeof info.video_id === 'string'
-            && info.video_id.trim() && Number.isFinite(Number(info.video_duration)) && Number(info.video_duration) > 0)));
+    }).filter(row => row.codecRank < 2 && (!minimumPixels || Math.min(row.width, row.height) >= minimumPixels));
     const rows = compatibleRows.filter(row => allowLowerQuality || meetsDownloadQuality(row, requestedQuality)).sort((a, b) => {
         if (requestedQuality === 'auto') return a.codecRank - b.codecRank || b.pixels - a.pixels;
         const aMeets = meetsDownloadQuality(a, requestedQuality), bMeets = meetsDownloadQuality(b, requestedQuality);
         if (aMeets !== bMeets) return Number(bMeets) - Number(aMeets);
         const aPixels = Math.min(a.width, a.height), bPixels = Math.min(b.width, b.height);
-        if (aMeets && (a.codecRank === 2) !== (b.codecRank === 2)) return Number(a.codecRank === 2) - Number(b.codecRank === 2);
         return (aMeets ? aPixels - bPixels : bPixels - aPixels) || a.codecRank - b.codecRank;
     });
     if (!rows.length) {
         const strictQuality = compatibleRows.length > 0 && requestedQuality !== 'auto' && !allowLowerQuality;
+        // ByteVC2 (bvc2) has no decoder in the bundled FFmpeg/Chromium, so it is
+        // never handed to the player as a "variant": remuxing decrypted samples
+        // would fail with an unknown-codec error that reads like a key failure.
+        const bytevc2Only = !strictQuality
+            && Object.values(info.video_list || {}).some(item => str(item?.codec_type || item?.video_meta?.codec_type).toLowerCase() === 'bytevc2');
         throw Object.assign(new Error(strictQuality
             ? `本集暂无尺寸可确认且满足 ${requestedQuality} 的 H.264/HEVC 片源，未降级`
-            : Object.values(info.video_list || {}).some(item => str(item?.codec_type || item?.video_meta?.codec_type).toLowerCase() === 'bytevc2')
+            : bytevc2Only
                 ? '本集仅提供播放器不支持的 ByteVC2 编码，当前无法播放或下载，请在官方 App 观看'
                 : '本集暂未提供兼容的 H.264/HEVC 片源'), {
-            code: strictQuality ? 'QUALITY_UNAVAILABLE' : 'NO_COMPATIBLE_SOURCE',
+            code: strictQuality ? 'QUALITY_UNAVAILABLE' : bytevc2Only ? 'BYTEVC2_UNSUPPORTED' : 'NO_COMPATIBLE_SOURCE',
             ...(strictQuality ? { quality: requestedQuality } : {}),
         });
     }
@@ -872,9 +908,6 @@ function parseAppPlayModel(info, vid, options, inline, requireEncryptionMetadata
                     variants.push({ url, format, contentKey, codec: selected.codec === 'bytevc1' ? 'hevc' : selected.codec, source: 'app', vid,
                         userAgent: inline ? PLAYBACK_UA : VIDEO_UA, quality: allowLowerQuality ? (selected.width && selected.height ? `${Math.min(selected.width, selected.height)}p` : '') : requestedQuality === 'auto' ? selected.quality : requestedQuality,
                         ...(requestedQuality === 'auto' ? {} : { width: selected.width, height: selected.height }) });
-                    if (selected.codec === 'bytevc2') Object.assign(variants[variants.length - 1], {
-                        width: selected.width, height: selected.height, duration: Number(info.video_duration),
-                    });
                 } catch (error) { lastError = error; }
             }
         } catch (error) { lastError = error; }

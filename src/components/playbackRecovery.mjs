@@ -21,6 +21,7 @@ const FAULT_MESSAGES = Object.freeze({
   MEDIA_URL_EXPIRED: '视频地址已过期，重新获取片源后可继续播放。',
   CDN_UNAVAILABLE: '视频线路暂时无法访问，请检查网络后重试。',
   MEDIA_DECRYPT_FAILED: '视频解密失败，请重新获取片源后重试。',
+  BYTEVC2_UNSUPPORTED: '本集仅提供 ByteVC2 编码，内置播放器无法解码；请在红果官方 App 观看。',
   CODEC_UNSUPPORTED: '当前视频格式不受支持，可尝试 H.264 兼容播放。',
   PLAYER_DECODE_FAILED: '本机视频解码失败，可尝试 H.264 兼容播放。',
   MEDIA_FORMAT_UNSUPPORTED: '当前播放器无法识别此媒体格式，请查看诊断详情。',
@@ -83,6 +84,7 @@ export function playbackFaultAdvice(code) {
   if (['MEDIA_URL_EXPIRED', 'CDN_UNAVAILABLE', 'MANIFEST_LOAD_FAILED', 'MEDIA_SEGMENT_FAILED'].includes(code)) return '重新连接片源以获取最新地址；再次失败时保留诊断中的 HTTP 状态。';
   if (['CODEC_UNSUPPORTED', 'PLAYER_DECODE_FAILED'].includes(code)) return '可尝试现有 H.264 兼容播放；兼容失败时导出诊断报告。';
   if (code === 'DRM_UNSUPPORTED') return '使用官方授权播放器；本客户端不会绕过内容保护。';
+  if (code === 'BYTEVC2_UNSUPPORTED') return '本集片源只有 ByteVC2 编码，内置解码器不支持；请在红果官方 App 观看本集。';
   if (code === 'MEDIA_FORMAT_UNSUPPORTED') return '当前媒体格式未获支持；请导出诊断，不能将清单或网页当作 MP4。';
   return '可手动重试本集；再次失败时复制或导出本次诊断。';
 }
@@ -91,7 +93,7 @@ export function stopsPlaybackRecovery(faultCode) {
   return ['ACCOUNT_EXPIRED', 'ACCOUNT_UNAUTHORIZED', 'DEVICE_IDENTITY_EXPIRED',
     'SIGNATURE_INVALID', 'API_RATE_LIMITED', 'API_FORBIDDEN', 'WEB_EPISODE_UNAVAILABLE', 'DRM_UNSUPPORTED',
     'API_BUSINESS_ERROR', 'API_PARSE_ERROR', 'SOURCE_EMPTY', 'API_HTTP_ERROR', 'SOURCE_PROVIDERS_FAILED',
-    'MEDIA_FORMAT_UNSUPPORTED', 'PLAYER_ERROR'].includes(faultCode);
+    'MEDIA_FORMAT_UNSUPPORTED', 'PLAYER_ERROR', 'BYTEVC2_UNSUPPORTED'].includes(faultCode);
 }
 
 export function allowsQualityFallback(value) {
