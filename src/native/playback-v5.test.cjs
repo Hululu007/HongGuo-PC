@@ -79,3 +79,37 @@ test('both bundled profiles retain bounded gzip and no-body signing validation',
     assert.ok(noBody.headers['x-medusa']);
   }
 });
+
+// js/biased-cryptographic-random: the envelope build ID and PID used
+// `random32() % span`, which skews low residues whenever the span does not
+// divide 2^32. Rejection sampling must keep both the bounds and the spread.
+test('envelope randomness stays in bounds and does not favour low buckets', () => {
+  const { randomRange } = require('./playback-v5');
+
+  for (let i = 0; i < 3000; i++) {
+    const launch = randomRange(100, 120);
+    const pid = randomRange(10001, 12000);
+    assert.ok(Number.isInteger(launch) && launch >= 100 && launch <= 120, `launch ${launch}`);
+    assert.ok(Number.isInteger(pid) && pid >= 10001 && pid <= 12000, `pid ${pid}`);
+  }
+
+  // 2^32 % 21 === 4, so a plain modulo puts ~4 extra draws on the two lowest
+  // values. Over 200k samples that skew is ~9 sigma and cannot pass by chance.
+  const draws = 200000, span = 21, buckets = new Array(span).fill(0);
+  for (let i = 0; i < draws; i++) buckets[randomRange(0, span - 1)]++;
+  const expected = draws / span;
+  const sigma = Math.sqrt(expected * (1 - 1 / span));
+  const low = buckets[0] + buckets[1];
+  const high = buckets[span - 2] + buckets[span - 1];
+  assert.ok(Math.abs(low - 2 * expected) < 8 * sigma, `low buckets drifted: ${low}`);
+  assert.ok(Math.abs(high - 2 * expected) < 8 * sigma, `high buckets drifted: ${high}`);
+  const worst = Math.max(...buckets.map((count) => Math.abs(count - expected) / sigma));
+  assert.ok(worst < 6, `bucket deviated ${worst.toFixed(2)} sigma`);
+});
+
+test('the envelope helper rejects unusable bounds instead of wrapping silently', () => {
+  const { randomRange } = require('./playback-v5');
+  assert.throws(() => randomRange(5, 4), RangeError);
+  assert.throws(() => randomRange(-1, 0xffffffff), RangeError);
+  assert.throws(() => randomRange(0.5, 2), RangeError);
+});

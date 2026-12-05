@@ -19,6 +19,19 @@ const SBOX = Buffer.from('53290fe9e51f316f90f74a7e034d367784ab49237cd0135cdc632c
 const HASH_TABLE = [0xebb64faf,0x7aadcc2,0xcf3187bf,0xe01138ff,0x6d0bfcff,0x5a30a3be,0xb41ad638,0x34180eb8,0xf233eb6f,0xb1a584cc,0xccc30dc7,0x47d1db51,0xd55653de,0x70a84fa1,0x57473c12,0xf76f0288,0x2c077f0a,0xda0dcad0,0xfbb86f6c,0xfdc4cf00,0x688a020d,0xe676c6a6,0x8cd6338b,0x1a3c8d0e,0xcce8b06b,0x6ad0ed0b,0xa0522717,0xdc71ac83,0x2285db71,0xd5b4dda6,0x736f8650,0x6560306c,0x617ce2a6,0xe423417e,0xa40e143,0x544e4032,0x88dffb2a,0x716c1ae0,0x4c467a88,0x5b23bb3,0xe1d0b866,0xbaa3dcb8,0xae3374d3,0xc3381a50,0x1702f75b,0xfe6da368,0xf0b4cf48,0x4e0ffbb8,0x72aad10d,0x26c53a3d,0xf2bce0f6,0xb4557581,0x4a257fdd,0x8c3182a2,0xab0b3b86,0x3d5dfb14,0x4f103634,0xd37b52d7,0x444eff16,0xeb0a33d1,0x6ca86f6e,0x284ba7,0x8387cfa,0x5fb37586];
 const md5 = value => crypto.createHash('md5').update(value).digest();
 const random32 = () => crypto.randomBytes(4).readUInt32LE();
+// Uniform integer in [min, max]. Rejection sampling keeps the CSPRNG stream
+// unbiased: a plain `% span` skews the low residues whenever the span does not
+// divide 2^32 (CodeQL js/biased-cryptographic-random).
+function randomRange(min, max) {
+  const span = max - min + 1;
+  if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || span <= 0 || span > 0x100000000) {
+    throw new RangeError('randomRange: invalid bounds');
+  }
+  const limit = 0x100000000 - (0x100000000 % span);
+  let value = random32();
+  while (value >= limit) value = random32();
+  return min + (value % span);
+}
 const rol32 = (value, count) => ((value << (count & 31)) | (value >>> ((32 - count) & 31))) >>> 0;
 const ror32 = (value, count) => rol32(value, -count);
 const u64 = value => BigInt.asUintN(64, value);
@@ -204,8 +217,8 @@ function medusa(query, f13, ts, who, signingProfile) {
   const brand = who.device_brand || 'HONOR';
   // Keep per-process envelope values on the same CSPRNG path as the rest of the
   // signer so deterministic tests do not depend on the global Math.random.
-  const envLaunch = 100 + (random32() % 21);
-  const envPid = 10001 + (random32() % 2000);
+  const envLaunch = randomRange(100, 120);
+  const envPid = randomRange(10001, 12000);
   // 设备信封补齐截至字段 38 的已观测字段；缺项会在部分匿名身份上返回空正文。
   const device = proto([[1,1,'sint'], [2,2,'sint'], [3,'8662'], [4,who.device_id],
     [5,DEVICE_TOKEN], [6,'!noperm!'], [7,-888888,'sint'], [8,-888888,'sint'], [9,3,'sint'],
@@ -332,4 +345,4 @@ function signPlaybackV5(input) {
   throw new Error('Unable to select V5 playback signature branch within 1024 tickets');
 }
 
-module.exports = { signPlaybackV5 };
+module.exports = { signPlaybackV5, randomRange };
