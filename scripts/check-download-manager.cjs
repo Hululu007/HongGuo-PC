@@ -109,7 +109,7 @@ const runningMerge = () => ({ id: 'm', status: 'running', total: 2, done: 0, pro
     assert.equal(ui.button('合并整部剧'), undefined, 'last deleted episode must remove its merge option');
     ui.unmount();
   });
-  await test('periodic and task events avoid disk scans; focusing merge revalidates files', async () => {
+  await test('periodic and task events avoid disk scans; opening the merge selector stays instant', async () => {
     let list = [{ series_id: 'A', series_title: 'A' }, { series_id: 'B', series_title: 'B' }];
     let scans = 0;
     const ui = mount({ getSeriesList: async options => { if (options?.downloadedOnly) scans++; return list; } }); await ui.flush();
@@ -117,11 +117,24 @@ const runningMerge = () => ({ id: 'm', status: 'running', total: 2, done: 0, pro
     ui.advance(15000); await ui.flush();
     ui.emit('onDownloadTaskAdded', {}); ui.emit('onDownloadQueueChanged', {}); ui.emit('onDownloadCompleted', { id: 'new' }); ui.advance(250); await ui.flush();
     assert.equal(scans, 1, 'background status changes must not scan the whole library');
-    list = [list[1]];
-    await ui.find(n => n.type === 'select' && n.props.className?.includes('merge-select')).props.onFocus(); await ui.flush();
-    assert.equal(ui.button('智能快速合并'), undefined, 'changed target must close the existing confirmation');
     const select = ui.find(n => n.type === 'select' && n.props.className?.includes('merge-select'));
-    assert.equal(select.props.value, 'B'); ui.unmount();
+    assert.equal(select.props.onFocus, undefined, 'opening the selector must not re-scan every downloaded file');
+    assert.equal(scans, 1, 'focusing the selector must not trigger disk verification');
+    assert.equal(select.props.value, 'A');
+    ui.unmount();
+  });
+  await test('merge selector keeps the existing choice and shows downloaded episode counts', async () => {
+    const entries = [
+      { ...task(1, 'completed'), startTime: 100, hongguoInfo: { series_id: 'OLD', series_title: '旧剧', vid_index: 1 } },
+      { ...task(2, 'completed'), startTime: 900, hongguoInfo: { series_id: 'NEW', series_title: '新剧', vid_index: 2 } },
+    ];
+    const ui = mount({ getDownloadTasks: async () => entries, getSeriesList: async () => [{ series_id: 'OLD', series_title: '旧剧' }, { series_id: 'NEW', series_title: '新剧' }] });
+    await ui.flush();
+    const select = ui.find(n => n.type === 'select' && n.props.className?.includes('merge-select'));
+    const label = node => (node.children || []).map(child => typeof child === 'string' ? child : label(child)).join('');
+    assert.deepEqual(select.children.map(label), ['新剧（1 集）', '旧剧（1 集）'], 'recent downloads first, with counts');
+    assert.equal(select.props.value, 'OLD', 'display order must not change the current choice');
+    ui.unmount();
   });
   await test('one initial snapshot and no polling or focus trap while hidden', async () => {
     let calls = 0;
@@ -370,6 +383,30 @@ const runningMerge = () => ({ id: 'm', status: 'running', total: 2, done: 0, pro
     const ui = mount({ getSeriesList: async () => [{ series_id: 'A', series_title: 'A' }], mergeSeries: async () => ({ success: true, count: 2, totalBytes: 100000, totalDuration: 0 }) }); await ui.flush();
     ui.button('合并整部剧').props.onClick(); ui.render(); await ui.button('智能快速合并').props.onClick(); await ui.flush();
     assert.ok(!ui.text().includes('0 分钟')); assert.ok(ui.text().includes('开始合并 2 集')); ui.unmount();
+  });
+  await test('large libraries collapse into series groups with episode chunks', async () => {
+    const seriesTasks = (id, title, count, startTime) => Array.from({ length: count }, (_, index) => ({
+      id: `${id}-${index + 1}`, title: `《${title}》第${String(index + 1).padStart(3, '0')}集`, status: 'completed',
+      progress: 100, startTime, hongguoInfo: { series_id: id, series_title: title, vid_index: index + 1 },
+    }));
+    const ui = mount({ getDownloadTasks: async () => [...seriesTasks('A', '甲剧', 140, 2000), ...seriesTasks('B', '乙剧', 30, 1000)] });
+    await ui.flush();
+    const heads = () => ui.nodes().filter(node => (node.props.className || '').trim() === 'dm-group-head');
+    assert.equal(heads().length, 2, 'one group per series');
+    assert.equal(rows(ui).length, 0, 'finished groups start collapsed instead of rendering 170 rows');
+    assert.ok(ui.text().includes('140 集')); assert.ok(ui.text().includes('30 集'));
+    heads()[0].props.onClick(); ui.render();
+    assert.ok(ui.text().includes('第 001 – 100 集')); assert.ok(ui.text().includes('第 101 – 140 集'));
+    assert.equal(rows(ui).length, 100, 'the first episode chunk opens by default');
+    ui.nodes().filter(node => (node.props.className || '').trim() === 'dm-chunk-head')[1].props.onClick(); ui.render();
+    assert.equal(rows(ui).length, 140);
+    heads()[0].props.onClick(); ui.render(); assert.equal(rows(ui).length, 0, 'collapsing the group hides its rows');
+    ui.button('展开全部').props.onClick(); ui.render(); assert.equal(rows(ui).length, 170);
+    ui.button('收起全部').props.onClick(); ui.render(); assert.equal(rows(ui).length, 0);
+    const search = ui.find(node => node.props.type === 'search'); search.props.onChange({ target: { value: '乙剧' } }); await ui.flush();
+    assert.equal(rows(ui).length, 30, 'filters fall back to the flat paged list');
+    assert.ok(ui.text().includes('匹配 30 / 170 项'));
+    ui.unmount();
   });
   console.log(`Download manager: ${passed} passed, ${failures} failed`); process.exitCode = failures ? 1 : 0;
 })();

@@ -65,7 +65,27 @@ function fmtBytes(bytes) {
   return v.toFixed(v >= 100 || i === 0 ? 0 : 1) + ' ' + units[i];
 }
 
+/** 列表只展示「剧名 + 集数」；分集剧情标题留给悬停提示，避免一行被撑满。 */
+function taskHeading(task) {
+  const info = task.hongguoInfo;
+  const series = info && typeof info.series_title === 'string' ? info.series_title.trim() : '';
+  const index = info && info.vid_index != null && info.vid_index !== '' ? Number(info.vid_index) : NaN;
+  if (series && Number.isFinite(index) && index > 0) {
+    return { series: `《${series}》`, episode: `第 ${String(Math.trunc(index)).padStart(3, '0')} 集` };
+  }
+  return { series: task.title || task.filename || '未命名任务', episode: '' };
+}
+
+/** 完整标题（含分集剧情文字）只用于 tooltip 与搜索，不占列表版面。 */
+function taskFullTitle(task) {
+  const info = task.hongguoInfo;
+  const base = task.title || task.filename || '';
+  const extra = info && info.ep_title ? String(info.ep_title) : '';
+  return extra && !base.includes(extra) ? `${base} ${extra}`.trim() : base;
+}
+
 const PAGE_SIZE = 100;
+const GROUP_CHUNK_SIZE = 100; // 分组视图里每一段最多展示的集数
 
 function DownloadManager({ onNavigate, active = true }) {
   const [tasks, setTasks] = useState([]);
@@ -80,6 +100,9 @@ function DownloadManager({ onNavigate, active = true }) {
   const [confirmAsk, setConfirmAsk] = useState(null); // 删除确认（可勾选删除本地文件）
   const [mergeAsk, setMergeAsk] = useState(false);    // 合并格式选择
   const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState(null); // null = 自动：多剧多集时按剧分组
+  const [expandedGroups, setExpandedGroups] = useState(() => new Set());
+  const [expandedChunks, setExpandedChunks] = useState(() => new Set());
   const [orderVersion, setOrderVersion] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -487,7 +510,7 @@ function DownloadManager({ onNavigate, active = true }) {
     const matchesStatus = STATUS_FILTERS.find(([value]) => value === statusFilter)?.[2] || STATUS_FILTERS[0][2];
     return sortedIds.filter(id => {
       const task = taskById.get(id);
-      return task && matchesStatus(task) && (!query || [task.hongguoInfo?.series_title, task.title, task.filename]
+      return task && matchesStatus(task) && (!query || [task.hongguoInfo?.series_title, task.hongguoInfo?.ep_title, task.title, task.filename]
         .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(query)));
     });
   }, [filtered, sortedIds, taskById, statusFilter, query]);
@@ -498,6 +521,206 @@ function DownloadManager({ onNavigate, active = true }) {
   }, [page, pageCount]);
   const firstVisibleIndex = (currentPage - 1) * PAGE_SIZE;
   const visibleTasks = matchingIds.slice(firstVisibleIndex, firstVisibleIndex + PAGE_SIZE).map(id => taskById.get(id)).filter(Boolean);
+
+  // 按剧分组：一级是剧，二级是集数分段（每组最多 100 集），三级才是分集行。
+  const seriesGroups = useMemo(() => {
+    const groups = new Map();
+    for (const id of matchingIds) {
+      const task = taskById.get(id);
+      if (!task) continue;
+      const info = task.hongguoInfo || {};
+      const key = info.series_id != null ? `series:${info.series_id}` : `task:${task.id}`;
+      let group = groups.get(key);
+      if (!group) {
+        const title = String(info.series_title || '').trim()
+          || (String(task.title || '').match(/《(.+?)》/)?.[1] || '')
+          || '未归类任务';
+        group = { key, title, tasks: [], cover: '' };
+        groups.set(key, group);
+      }
+      group.tasks.push(task);
+      if (!group.cover && task.videoInfo && task.videoInfo.cover) group.cover = task.videoInfo.cover;
+    }
+    return [...groups.values()].map((group) => {
+      const ordered = group.tasks.slice().sort((a, b) =>
+        (Number(a.hongguoInfo?.vid_index) || 0) - (Number(b.hongguoInfo?.vid_index) || 0) || (a.startTime || 0) - (b.startTime || 0));
+      return {
+        ...group,
+        tasks: ordered,
+        total: ordered.length,
+        completed: ordered.filter(task => task.status === 'completed').length,
+        failed: ordered.filter(task => needsManualRetry(task)).length,
+        active: ordered.filter(task => task.status === 'downloading' || task.status === 'pending').length,
+        retrying: ordered.filter(isWaitingRetry).length,
+        rank: Math.min(...ordered.map(task => STATUS_ORDER[task.status] ?? 99)),
+        latest: Math.max(...ordered.map(task => task.startTime || 0)),
+      };
+    }).sort((a, b) => a.rank - b.rank || b.latest - a.latest || a.title.localeCompare(b.title, 'zh-CN', { numeric: true }));
+  }, [matchingIds, taskById]);
+
+  // 小列表不值得分层；多剧或多集时自动切到分组视图，用户手动切换后以选择为准。
+  const autoGrouped = matchingIds.length > 40 && (seriesGroups.length > 1 || matchingIds.length > 300);
+  const grouped = !filtered && (viewMode ? viewMode === 'grouped' : autoGrouped);
+
+  const [chunkOverrides, setChunkOverrides] = useState(() => new Map());
+  // 新出现、或有进行中/失败任务的剧自动展开；用户手动展开/收起过的剧以手动状态为准。
+  // expandedRef 与 state 同步维护，确保没有新变化时不触发多余渲染（进度事件很频繁）。
+  const expandedRef = useRef(new Set());
+  const groupsTouchedRef = useRef(new Set());
+  const applyExpanded = (next) => {
+    expandedRef.current = next;
+    setExpandedGroups(next);
+  };
+  useEffect(() => {
+    if (seriesGroups.length === 0) return;
+    const additions = seriesGroups.filter(group => !groupsTouchedRef.current.has(group.key)
+      && (group.active > 0 || group.failed > 0 || group.retrying > 0)
+      && !expandedRef.current.has(group.key));
+    if (additions.length === 0) return;
+    const next = new Set(expandedRef.current);
+    for (const group of additions) next.add(group.key);
+    applyExpanded(next);
+  }, [seriesGroups]);
+
+  const toggleGroup = (key) => {
+    groupsTouchedRef.current.add(key);
+    const next = new Set(expandedRef.current);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    applyExpanded(next);
+  };
+  const toggleChunk = (key, index) => setChunkOverrides(prev => {
+    const next = new Map(prev);
+    const open = prev.has(key) ? prev.get(key) : index === 0;
+    next.set(key, !open);
+    return next;
+  });
+  const chunkOpen = (key, index) => (chunkOverrides.has(key) ? chunkOverrides.get(key) : index === 0);
+  const groupChunks = (group) => {
+    if (group.total <= GROUP_CHUNK_SIZE) return [{ key: group.key, start: 0, tasks: group.tasks, firstIndex: null, lastIndex: null }];
+    const out = [];
+    for (let offset = 0; offset < group.tasks.length; offset += GROUP_CHUNK_SIZE) {
+      const slice = group.tasks.slice(offset, offset + GROUP_CHUNK_SIZE);
+      const indexes = slice.map(task => Number(task.hongguoInfo?.vid_index)).filter(value => Number.isFinite(value) && value > 0);
+      out.push({ key: `${group.key}#${offset}`, start: offset, tasks: slice,
+        firstIndex: indexes.length ? Math.min(...indexes) : null, lastIndex: indexes.length ? Math.max(...indexes) : null });
+    }
+    return out;
+  };
+  const expandAllGroups = () => {
+    groupsTouchedRef.current = new Set(seriesGroups.map(group => group.key));
+    applyExpanded(new Set(seriesGroups.map(group => group.key)));
+    const allChunks = new Map();
+    for (const group of seriesGroups) {
+      if (group.total <= GROUP_CHUNK_SIZE) continue;
+      for (const chunk of groupChunks(group)) allChunks.set(chunk.key, true);
+    }
+    setChunkOverrides(allChunks);
+  };
+  const collapseAllGroups = () => {
+    groupsTouchedRef.current = new Set(seriesGroups.map(group => group.key));
+    applyExpanded(new Set());
+    setChunkOverrides(new Map());
+  };
+
+  // 分组内剧名已在组头，行里只留集数；平铺视图才把剧名带回标题。
+  const renderTaskRow = (task, showSeries = true) => {
+    const isSel = selected.has(task.id);
+    const waitingRetry = isWaitingRetry(task);
+    const canStop = canStopTask(task);
+    const canRetry = canRetryTask(task);
+    const pct = Math.min(100, Math.max(0, Number(task.progress) || 0));
+    const heading = taskHeading(task);
+    return (
+      <div key={task.id} className={`dm-task ${isSel ? 'selected' : ''}`} onClick={() => toggleSelect(task.id)}>
+        <input className="dm-task-select" type="checkbox" aria-label={`选择 ${taskFullTitle(task)}`} checked={isSel} onClick={(e) => e.stopPropagation()} onChange={() => toggleSelect(task.id)} />
+        <div className="dm-task-cover">
+          {task.videoInfo && task.videoInfo.cover ? (
+            <img src={task.videoInfo.cover} alt="" loading="lazy" decoding="async"
+              onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
+          ) : (
+            <div className="cover-placeholder"><Film size={18} /></div>
+          )}
+        </div>
+        <div className="dm-task-body">
+          <div className="dm-task-title" title={taskFullTitle(task)}>
+            {heading.episode && <span className="dm-task-episode">{heading.episode}</span>}
+            {(showSeries || !heading.episode) && <span className="dm-task-series">{heading.series}</span>}
+          </div>
+          <div className="dm-task-meta">
+            <span className={`status-tag status-${waitingRetry ? 'pending' : task.status}`}>{waitingRetry ? '等待重试' : STATUS_TEXT[task.status] || task.status}</span>
+            {waitingRetry && <span className="dm-size">自动重试 {task.sourceRetries}/3 · {new Date(task.retryAt).toLocaleTimeString('zh-CN', { hour12: false })} 后排队</span>}
+            {task.status === 'downloading' && task.totalBytes > 0 && (
+              <span className="dm-size">{fmtBytes(task.receivedBytes)} / {fmtBytes(task.totalBytes)}</span>
+            )}
+            {task.status === 'failed' && task.error && <span className="dm-error">{task.error}</span>}
+          </div>
+          {['downloading', 'completed'].includes(task.status) && task.qualityNotice && <div className="dm-quality-notice">{task.qualityNotice}</div>}
+          {task.nasWarning && <div className="dm-error">{task.nasWarning}</div>}
+          {task.metadataWarning && <div className="dm-error">{task.metadataWarning}</div>}
+          {(task.status === 'downloading' || task.status === 'pending') && (
+            <div className="dm-progress">
+              <div className="dm-progress-bar" role="progressbar" aria-label={`${task.title || task.filename || '下载任务'} 下载进度`}
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${STATUS_TEXT[task.status] || task.status}，${pct}%`}>
+                <div className="dm-progress-fill" style={{ width: pct + '%' }}></div>
+              </div>
+              <span className="dm-pct">{pct}%</span>
+            </div>
+          )}
+        </div>
+        <div className="dm-task-actions" onClick={(e) => e.stopPropagation()}>
+          {canStop && (
+            <button className="icon-btn" title={waitingRetry ? '停止自动重试' : '停止'} onClick={async () => {
+              try {
+                const result = await window.electronAPI.stopDownload(task.id);
+                if (!result?.success) throw new Error(result?.error || '停止失败');
+                await refresh();
+              } catch (error) { showToast(error.message || '停止失败', 'error'); }
+            }}>
+              <Square size={16} />
+            </button>
+          )}
+          {canRetry && (
+            <button className="icon-btn" title={waitingRetry ? '立即重试' : '重试'} onClick={async () => {
+              try {
+                const result = await window.electronAPI.retryTask(task.id);
+                if (!result?.success) throw new Error(result?.error || '重试失败');
+              } catch (error) { showToast(error.message || '重试失败', 'error'); }
+            }}>
+              <RefreshCw size={16} />
+            </button>
+          )}
+          <button className="icon-btn" title="打开文件夹" onClick={() => openTaskFolder(task.id)}>
+            <Folder size={16} />
+          </button>
+          <button
+            className="icon-btn icon-btn-danger"
+            title="删除任务（可选是否同时删除本地文件）"
+            onClick={() => {
+              askDelete([task], `删除《${task.hongguoInfo && task.hongguoInfo.series_title ? task.hongguoInfo.series_title : ''}》第 ${task.hongguoInfo ? task.hongguoInfo.vid_index : ''} 集任务`);
+            }}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  // 合并下拉：按最近下载排序并标注已下载集数，减少在多剧、多季列表里反复翻找。
+  const mergeOptions = useMemo(() => {
+    const recent = new Map();
+    const counts = new Map();
+    for (const task of tasks) {
+      const seriesId = task.hongguoInfo?.series_id;
+      if (seriesId == null) continue;
+      const key = String(seriesId);
+      recent.set(key, Math.max(recent.get(key) || 0, task.startTime || 0));
+      if (task.status === 'completed') counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return [...seriesList]
+      .map((series) => ({ ...series, downloadedCount: counts.get(String(series.series_id)) || 0, latest: recent.get(String(series.series_id)) || 0 }))
+      .sort((a, b) => b.latest - a.latest || String(a.series_title || '').localeCompare(String(b.series_title || ''), 'zh-CN', { numeric: true }));
+  }, [seriesList, tasks]);
 
   const activeCount = tasks.filter((t) => t.status === 'downloading' || t.status === 'pending').length;
   const completedCount = tasks.filter((t) => t.status === 'completed').length;
@@ -624,13 +847,12 @@ function DownloadManager({ onNavigate, active = true }) {
             <select
               className="input-field merge-select"
               value={mergeSeriesId}
-              onFocus={() => loadSeriesList()}
               onChange={(e) => setMergeSeriesId(e.target.value)}
-              title="选择要合并的短剧"
+              title={`共 ${mergeOptions.length} 部已下载短剧，按最近下载排序（列表随下载完成自动更新）`}
             >
-              {seriesList.map((s) => (
+              {mergeOptions.map((s) => (
                 <option key={s.series_id} value={String(s.series_id)}>
-                  {s.series_title}
+                  {s.series_title}{s.downloadedCount > 0 ? `（${s.downloadedCount} 集）` : ''}
                 </option>
               ))}
             </select>
@@ -781,21 +1003,31 @@ function DownloadManager({ onNavigate, active = true }) {
             </select>
           </label>
           <button className="btn btn-outline btn-sm" onClick={resetFilters} disabled={!keyword && statusFilter === 'all'}>清除筛选</button>
+          <div className="dm-view-switch" role="group" aria-label="任务列表视图">
+            <button className={`btn btn-sm ${grouped ? 'btn-primary' : 'btn-outline'}`} aria-pressed={grouped}
+              disabled={filtered} title={filtered ? '筛选结果固定用平铺列表，清除筛选后可切换' : '按剧分组查看'}
+              onClick={() => setViewMode('grouped')}>按剧分组</button>
+            <button className={`btn btn-sm ${!grouped ? 'btn-primary' : 'btn-outline'}`} aria-pressed={!grouped} onClick={() => setViewMode('flat')}>平铺列表</button>
+          </div>
         </div>
       )}
       {tasks.length > 0 && <div className="dm-pagination">
         <div className="dm-selection-summary">
           <button className="btn btn-outline btn-sm" onClick={toggleMatchingSelection} disabled={matchingIds.length === 0}
-            title={allSelected ? '取消当前筛选结果的选择，包含其他分页' : `选中当前筛选结果 ${matchingIds.length} 项，包含其他分页`}>
+            title={allSelected ? `取消当前筛选结果的选择，包含${grouped ? '未展开的分组' : '其他分页'}` : `选中当前筛选结果 ${matchingIds.length} 项，包含${grouped ? '未展开的分组' : '其他分页'}`}>
             <CheckSquare size={15} />{allSelected ? (filtered ? '取消全选结果' : '取消全选') : (filtered ? '全选结果' : '全选')}
           </button>
           <button className="btn btn-outline btn-sm" onClick={deleteSelected} disabled={matchingSelectedTasks.length === 0}
             title="删除当前筛选结果中已选的任务，确认时可选择是否同时删除本地文件">
             <Trash2 size={15} />删除已选（{matchingSelectedTasks.length}项）
           </button>
-          <span role="status">{filtered ? `匹配 ${matchingIds.length} / ${tasks.length} 项` : `共 ${tasks.length} 项`}{visibleTasks.length > 0 ? ` · 当前 ${firstVisibleIndex + 1}-${firstVisibleIndex + visibleTasks.length} 项` : ''}</span>
+          <span role="status">{filtered ? `匹配 ${matchingIds.length} / ${tasks.length} 项` : grouped ? `共 ${tasks.length} 项 · ${seriesGroups.length} 部剧` : `共 ${tasks.length} 项`}{!grouped && visibleTasks.length > 0 ? ` · 当前 ${firstVisibleIndex + 1}-${firstVisibleIndex + visibleTasks.length} 项` : ''}</span>
         </div>
-        {matchingIds.length > 0 && <nav aria-label="下载任务分页">
+        {grouped && <nav aria-label="分组显示控制">
+          <button className="btn btn-outline btn-sm" onClick={expandAllGroups}>展开全部</button>
+          <button className="btn btn-outline btn-sm" onClick={collapseAllGroups}>收起全部</button>
+        </nav>}
+        {!grouped && matchingIds.length > 0 && <nav aria-label="下载任务分页">
           <button className="btn btn-outline btn-sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>上一页</button>
           <span>第 {currentPage} / {pageCount} 页</span>
           <button className="btn btn-outline btn-sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</button>
@@ -814,87 +1046,61 @@ function DownloadManager({ onNavigate, active = true }) {
           <p>没有符合筛选条件的任务</p>
           <p className="dm-empty-sub">试试缩短关键词，或选择其他下载状态。</p>
         </div>
-      ) : (
-        <div className="dm-list">
-          {visibleTasks.map((task) => {
-
-            const isSel = selected.has(task.id);
-            const waitingRetry = isWaitingRetry(task);
-            const canStop = canStopTask(task);
-            const canRetry = canRetryTask(task);
-            const pct = Math.min(100, Math.max(0, Number(task.progress) || 0));
+      ) : grouped ? (
+        <div className="dm-groups">
+          {seriesGroups.map((group) => {
+            const open = expandedGroups.has(group.key);
             return (
-              <div key={task.id} className={`dm-task ${isSel ? 'selected' : ''}`} onClick={() => toggleSelect(task.id)}>
-                <input className="dm-task-select" type="checkbox" aria-label={`选择 ${task.title || task.filename}`} checked={isSel} onClick={(e) => e.stopPropagation()} onChange={() => toggleSelect(task.id)} />
-                <div className="dm-task-cover">
-                  {task.videoInfo && task.videoInfo.cover ? (
-                    <img src={task.videoInfo.cover} alt=""
-                      onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
-                  ) : (
-                    <div className="cover-placeholder"><Film size={18} /></div>
-                  )}
-                </div>
-                <div className="dm-task-body">
-                  <div className="dm-task-title">{task.title || task.filename}</div>
-                  <div className="dm-task-meta">
-                    <span className={`status-tag status-${waitingRetry ? 'pending' : task.status}`}>{waitingRetry ? '等待重试' : STATUS_TEXT[task.status] || task.status}</span>
-                    {waitingRetry && <span className="dm-size">自动重试 {task.sourceRetries}/3 · {new Date(task.retryAt).toLocaleTimeString('zh-CN', { hour12: false })} 后排队</span>}
-                    {task.status === 'downloading' && task.totalBytes > 0 && (
-                      <span className="dm-size">{fmtBytes(task.receivedBytes)} / {fmtBytes(task.totalBytes)}</span>
-                    )}
-                    {task.status === 'failed' && task.error && <span className="dm-error">{task.error}</span>}
+              <section key={group.key} className={`dm-group${open ? ' open' : ''}`}>
+                <button type="button" className="dm-group-head" aria-expanded={open}
+                  title={open ? '收起该剧分集' : '展开该剧分集'} onClick={() => toggleGroup(group.key)}>
+                  <span className="dm-group-caret" aria-hidden="true" />
+                  <span className="dm-group-cover">
+                    {group.cover
+                      ? <img src={group.cover} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
+                      : <Film size={15} />}
+                  </span>
+                  <span className="dm-group-body">
+                    <span className="dm-group-title">《{group.title}》</span>
+                    <span className="dm-group-meta">
+                      <span>{group.total} 集</span>
+                      {group.active > 0 && <span className="dm-group-active">进行中 {group.active}</span>}
+                      {group.retrying > 0 && <span>等待重试 {group.retrying}</span>}
+                      {group.completed > 0 && <span>已完成 {group.completed}</span>}
+                      {group.failed > 0 && <span className="dm-group-fail">失败/停止 {group.failed}</span>}
+                    </span>
+                  </span>
+                  <span className="dm-group-count">{group.completed}/{group.total}</span>
+                </button>
+                {open && (group.total > GROUP_CHUNK_SIZE ? (
+                  <div className="dm-group-chunks">
+                    {groupChunks(group).map((chunk, index) => {
+                      const chunkIsOpen = chunkOpen(chunk.key, index);
+                      const label = chunk.firstIndex && chunk.lastIndex
+                        ? `第 ${String(chunk.firstIndex).padStart(3, '0')} – ${String(chunk.lastIndex).padStart(3, '0')} 集`
+                        : `第 ${chunk.start + 1} – ${chunk.start + chunk.tasks.length} 项`;
+                      return (
+                        <div key={chunk.key} className={`dm-chunk${chunkIsOpen ? ' open' : ''}`}>
+                          <button type="button" className="dm-chunk-head" aria-expanded={chunkIsOpen} onClick={() => toggleChunk(chunk.key, index)}>
+                            <span className="dm-chunk-caret" aria-hidden="true" />
+                            <span className="dm-chunk-label">{label}</span>
+                            <span className="dm-chunk-count">{chunk.tasks.length} 项</span>
+                          </button>
+                          {chunkIsOpen && <div className="dm-list dm-chunk-rows">{chunk.tasks.map(task => renderTaskRow(task, false))}</div>}
+                        </div>
+                      );
+                    })}
                   </div>
-                  {['downloading', 'completed'].includes(task.status) && task.qualityNotice && <div className="dm-quality-notice">{task.qualityNotice}</div>}
-                  {task.nasWarning && <div className="dm-error">{task.nasWarning}</div>}
-                  {task.metadataWarning && <div className="dm-error">{task.metadataWarning}</div>}
-                  {(task.status === 'downloading' || task.status === 'pending') && (
-                    <div className="dm-progress">
-                      <div className="dm-progress-bar" role="progressbar" aria-label={`${task.title || task.filename || '下载任务'} 下载进度`}
-                        aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${STATUS_TEXT[task.status] || task.status}，${pct}%`}>
-                        <div className="dm-progress-fill" style={{ width: pct + '%' }}></div>
-                      </div>
-                      <span className="dm-pct">{pct}%</span>
-                    </div>
-                  )}
-                </div>
-                <div className="dm-task-actions" onClick={(e) => e.stopPropagation()}>
-                  {canStop && (
-                    <button className="icon-btn" title={waitingRetry ? '停止自动重试' : '停止'} onClick={async () => {
-                      try {
-                        const result = await window.electronAPI.stopDownload(task.id);
-                        if (!result?.success) throw new Error(result?.error || '停止失败');
-                        await refresh();
-                      } catch (error) { showToast(error.message || '停止失败', 'error'); }
-                    }}>
-                      <Square size={16} />
-                    </button>
-                  )}
-                  {canRetry && (
-                    <button className="icon-btn" title={waitingRetry ? '立即重试' : '重试'} onClick={async () => {
-                      try {
-                        const result = await window.electronAPI.retryTask(task.id);
-                        if (!result?.success) throw new Error(result?.error || '重试失败');
-                      } catch (error) { showToast(error.message || '重试失败', 'error'); }
-                    }}>
-                      <RefreshCw size={16} />
-                    </button>
-                  )}
-                  <button className="icon-btn" title="打开文件夹" onClick={() => openTaskFolder(task.id)}>
-                    <Folder size={16} />
-                  </button>
-                  <button
-                    className="icon-btn icon-btn-danger"
-                    title="删除任务（可选是否同时删除本地文件）"
-                    onClick={() => {
-                      askDelete([task], `删除《${task.hongguoInfo && task.hongguoInfo.series_title ? task.hongguoInfo.series_title : ''}》第 ${task.hongguoInfo ? task.hongguoInfo.vid_index : ''} 集任务`);
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
+                ) : (
+                  <div className="dm-list dm-group-rows">{group.tasks.map(task => renderTaskRow(task, false))}</div>
+                ))}
+              </section>
             );
           })}
+        </div>
+      ) : (
+        <div className="dm-list">
+          {visibleTasks.map(task => renderTaskRow(task))}
         </div>
       )}
 

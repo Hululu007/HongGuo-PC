@@ -4517,7 +4517,8 @@ async function enqueueEpisodes({ seriesId, seriesTitle, episodes, cover, quality
       batchInfo,
       savePath: finalPath,
       customDir: downloadDir,
-      title: `《${cleanSeriesTitle}》第${epIndexStr}集${ep.title ? ' ' + ep.title : ''}`,
+      // 列表只显示「剧名 + 集数」，分集剧情标题留在 hongguoInfo.ep_title，避免超长标题撑爆行。
+      title: `《${cleanSeriesTitle}》第${epIndexStr}集`,
       filename,
       platform: 'hongguo',
       type: 'hongguo',

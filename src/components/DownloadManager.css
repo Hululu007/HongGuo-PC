@@ -547,3 +547,138 @@
   .dm-queue-pulse { animation: none; }
   .dm-task, .dm-progress-fill { transition: none; }
 }
+
+/* 任务行：只保留「剧名 + 集数」，分集剧情文字退到悬停提示，行高随之收紧。 */
+.dm-task-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: var(--fs-md);
+}
+.dm-task-series {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.dm-task-episode {
+  flex-shrink: 0;
+  color: var(--text-primary);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.dm-task { padding-block: 10px; }
+.dm-task-meta { margin-top: 3px; }
+.merge-select { max-width: 220px; }
+@media (max-width: 620px) {
+  .merge-select { max-width: 100%; }
+}
+
+/* 分组视图：剧（一级）→ 集数分段（二级）→ 分集行（三级） */
+.dm-view-switch { display: flex; gap: 6px; margin-left: auto; }
+.dm-view-switch .btn { min-height: 30px; }
+.dm-groups { display: flex; flex-direction: column; gap: 10px; }
+.dm-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.dm-group.open { background: transparent; }
+.dm-group-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.dm-group-head:hover { background: var(--bg-hover); }
+.dm-group.open .dm-group-head { border-bottom-color: var(--border-muted); }
+.dm-group-caret,
+.dm-chunk-caret {
+  flex-shrink: 0;
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.dm-group.open .dm-group-caret,
+.dm-chunk.open .dm-chunk-caret { transform: rotate(90deg); }
+.dm-group-cover {
+  flex-shrink: 0;
+  width: 30px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--text-tertiary);
+  overflow: hidden;
+}
+.dm-group-cover img { width: 100%; height: 100%; object-fit: cover; }
+.dm-group-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dm-group-title {
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dm-group-meta { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: var(--fs-xs); color: var(--text-tertiary); }
+.dm-group-active { color: var(--accent-text); }
+.dm-group-fail { color: var(--danger); }
+.dm-group-count {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.dm-chunk-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 30px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.dm-chunk-head:hover { background: var(--bg-hover); }
+.dm-chunk.open .dm-chunk-head { color: var(--text-primary); }
+.dm-chunk-label { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.dm-chunk-count { flex-shrink: 0; font-size: var(--fs-xs); color: var(--text-tertiary); }
+.dm-group-rows,
+.dm-chunk-rows {
+  margin-left: 24px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+@media (max-width: 620px) {
+  .dm-view-switch { margin-left: 0; }
+  .dm-group-head { padding: 10px 8px; }
+  .dm-chunk-head { padding-left: 22px; }
+  .dm-group-cover { width: 26px; height: 34px; }
+}
