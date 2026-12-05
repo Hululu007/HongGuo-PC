@@ -55,9 +55,9 @@ Windows x64 NSIS 安装版检查 GitHub 正式版本。自 6.32 起，下载完�
 
 <!-- github-release:start -->
 
-**[v6.45](https://github.com/yuchen0x1/HongGuo-PC/releases/tag/v6.45)** · 2026-12-04
+**[v6.46](https://github.com/yuchen0x1/HongGuo-PC/releases/tag/v6.46)** · 2026-12-05
 
-本次更新修复下拉选择框在获得焦点时的显示错乱：下拉箭头会铺满整个输入框，外面还多出一圈红框，看上去像「框套框」。问题只在点击或键盘聚焦后出现，所以看起来像「只有部分位置不对劲」。本版把聚焦态收敛为一层描边，并让箭头在任何状态下都只出现在右侧一次。
+本次更新重做下载管理页的列表：按「剧 → 集数分段 → 分集」三级折叠展示，上千集的剧不用再一路往下拉；分集标题只保留剧名与集数，合并整部剧的剧名下拉打开时也不再卡顿。
 
 [全部发行记录](https://github.com/yuchen0x1/HongGuo-PC/releases)
 
